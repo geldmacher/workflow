@@ -35,6 +35,6 @@ An explicit inline choice or `engineering-work use` selects the method. A recomm
 
 - Long-running work uses a checkable exit predicate, agreed budgets, and one auditable result per iteration. The selected method itself grants no authority; an explicit Auto-Work assignment governs any automatic phase transitions.
 - Multi-phase work expresses objective prerequisites and independently verifiable phase outcomes. Concrete execution sequencing belongs to the harness.
-- The plan's recorded external proof still applies. Selecting a method does not replace that proof with a summary or the model's self-assessment.
+- Selecting a method leaves the plan's required checks in force.
 
 Playbooks do not commission PR operations, cleanup, delivery, or learning. Expressly commissioned Auto-Work delivery follows its own acceptance and gate rules; selecting a method grants none of those permissions.
