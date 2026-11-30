@@ -57,8 +57,8 @@
   },
   "limits": {
     "discovery": 700,
-    "plan": 2900,
-    "review": 2100,
+    "plan": 3500,
+    "review": 2500,
     "correction": 1500,
     "learning": 2600,
     "explanation": 1000,
@@ -972,6 +972,24 @@
           "maximum": 1597,
           "previousLimit": 1600,
           "limit": 1800
+        }
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "reason": "Leave room for future edits while preserving the evidence and sequence-coverage requirements after reducing duplicated instructions.",
+      "selection": "Among the changed phase scenarios, plan and review exceed 97% of the previous limits. Implementation stays at 1738 of 1800.",
+      "method": "Largest current host measurement plus 20%, rounded up to 100 estimated tokens. Existing baselines are retained; normal checks never update limits.",
+      "scenarios": {
+        "plan": {
+          "maximum": 2895,
+          "previousLimit": 2900,
+          "limit": 3500
+        },
+        "review": {
+          "maximum": 2055,
+          "previousLimit": 2100,
+          "limit": 2500
         }
       }
     }
