@@ -38,7 +38,7 @@ A successful implementation report is the input to review. It does not mean revi
 
 Review checks the whole plan without changing repository files. It can reuse evidence after checking its origin and current relevance; changed or uncertain evidence needs a fresh check. Check output may only be created outside the repository, and checks that cannot run within those limits remain visible gaps.
 
-The result tells you whether the goal is achieved, corrections are needed, or proof is missing. Each finding explains the observation, impact, requested correction, and how to check it. A miss against the plan or specification remains distinct from a break with repository standards or simplicity.
+The result tells you whether the goal is achieved, corrections are needed, or proof is missing. Each finding explains the observation, impact, requested correction, and how to check it. A miss against the plan or specification remains distinct from a break with repository standards or simplicity. Review also confirms that the external proof named in the plan was actually produced. When the plan names an extra reviewer role, the review does that person's check and cites a concrete location.
 
 ### 4. Correct findings, then review again
 
@@ -109,6 +109,8 @@ In Cursor, use Plan Mode for planning, Ask Mode for standalone review, and Agent
 ## Decisions during planning
 
 Clear assignments need no interview. When missing goals, boundaries, interfaces, success checks, or a material trade-off prevent a sound plan, the agent may ask a few focused questions with a recommendation. A small plan can be brief.
+
+Every plan records three short answers: how a top expert in the domain would solve the task, the raw material they would use rather than a summary, and the external check that shows the result is correct. A statement that the result looks right is not that check. When the change touches state that persists across steps, the check is tests of the invariants across multiple turns. A plan may name one or two extra reviewer roles when another discipline would change the review, such as an attacker for upload handling or a skeptical buyer for a cost comparison. Ordinary changes name none.
 
 For material changes, such as architecture, a breaking change, several surfaces, or schema and deployment, planning also notes relevant caller, data or migration, deployment and rollback, and security or auth effects. Speculation stays marked; routine fixes do not need that additional discussion.
 

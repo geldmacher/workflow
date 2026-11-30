@@ -57,8 +57,8 @@
   },
   "limits": {
     "discovery": 700,
-    "plan": 2900,
-    "review": 2100,
+    "plan": 3800,
+    "review": 2700,
     "correction": 1500,
     "learning": 2600,
     "explanation": 1000,
@@ -102,7 +102,7 @@
     "planMethod:skill-authoring": 5200,
     "planMethod:trace-forensics": 5200,
     "planMethod:visual-parity": 5200,
-    "implementation": 1800,
+    "implementation": 2200,
     "implementationVerifierCreation": 5000,
     "implementationVerifierMaintenance": 5000,
     "implementationWithLearning": 3100,
@@ -972,6 +972,29 @@
           "maximum": 1597,
           "previousLimit": 1600,
           "limit": 1800
+        }
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "reason": "Hold the three answers recorded in every plan, the implementation requirement to produce that external proof, and the review check that it was produced. Plan, review, and implementation were already near their limits. The new sentences stay complete, and their document lists are unchanged.",
+      "selection": "Scenarios whose largest host measurement exceeded the current limit. That selects plan, review, and implementation. Other limits stay unchanged, including scenarios that remain above 90%.",
+      "method": "Largest current host measurement plus 20%, rounded up to 100 estimated tokens. Existing baselines are retained; normal checks never update limits.",
+      "scenarios": {
+        "plan": {
+          "maximum": 3092,
+          "previousLimit": 2900,
+          "limit": 3800
+        },
+        "review": {
+          "maximum": 2180,
+          "previousLimit": 2100,
+          "limit": 2700
+        },
+        "implementation": {
+          "maximum": 1803,
+          "previousLimit": 1800,
+          "limit": 2200
         }
       }
     }

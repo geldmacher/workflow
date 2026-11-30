@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Record three answers in every plan: how a top expert would solve the task, the raw material they would use rather than a summary, and the external proof that the result is correct. Implementation produces that proof and review requires its actual result. The model's self-assessment does not qualify.
+- When a change touches state that persists across steps or turns, require invariant tests across multiple turns. A model check may be named when the invariants are non-trivial.
+- Let a plan name one or two cross-discipline reviewer roles when they would change the review. Review performs each role's check and reports a location and evidence. Ordinary changes name none.
+- Raise the plan limit from 2900 to 3800, the review limit from 2100 to 2700, and the implementation limit from 1800 to 2200. Those scenarios exceeded their limits after the external-proof instructions. The sentences were not shortened to fit.
+
 ## 7.14.1
 
 - Review simplicity against project standards and the affected code. Use relevant specialist guidance when available.
