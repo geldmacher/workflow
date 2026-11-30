@@ -8,4 +8,6 @@ For explicitly accepted verifier creation or maintenance in the plan, follow its
 
 Capture reusable learning candidates, reconcile inherited candidates affected by the work, and carry the open collection as the working agreement describes. Capture does not authorize guidance edits or establish Review confirmation.
 
+Produce the external proof named in the plan and report its actual result. Use the named raw material when this assignment can read it, and report when only a summary was available. The model's own assessment is not that proof. Run invariant tests across multiple turns when the plan names them, and a model check only when the plan includes one. Leave an unavailable proof as a reported limitation.
+
 After sufficient necessary checks, report the result, important changes, deviations, actual checks and results, working state, and remaining limitations. Do not claim an independent review or final acceptance. For standalone implementation, recommend a separately commissioned Review. Within expressly commissioned Auto-Work, return the report to its independent review step without requesting another phase assignment.

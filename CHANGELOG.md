@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Record in each plan how a top expert would solve the task, which raw material they would use, and which external proof shows the result is correct. Implementation produces that proof, and review requires its actual result rather than the model's own assessment.
+- When a change touches state that persists across steps or turns, such as session or case state, merge or override rules, a status workflow, retries, or locks, make the external proof invariant tests across multiple turns. Add a model check only when those invariants are non-trivial and one example cannot show they hold.
+- Allow a plan to name one or two cross-discipline review roles when another discipline would change the review. Review performs each named check and reports findings with a concrete location and evidence. An ordinary change names no role.
+- Raise the plan context limit from 2900 to 3800. The plan scenario loads both the planning answers and the same proof rule in the implementation requirements. Other limits stay unchanged.
+
 ## 7.14.1
 
 - Review simplicity against project standards and the affected code. Use relevant specialist guidance when available.

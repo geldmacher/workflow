@@ -112,6 +112,8 @@ Clear assignments need no interview. When missing goals, boundaries, interfaces,
 
 For material changes, such as architecture, a breaking change, several surfaces, or schema and deployment, planning also notes relevant caller, data or migration, deployment and rollback, and security or auth effects. Speculation stays marked; routine fixes do not need that additional discussion.
 
+Every plan also answers, briefly, how a top expert in the domain would solve the task, which raw material they would use instead of a summary, and which external check shows the result is correct. Implementation runs that check. Review treats a missing result as missing proof. When the change touches state that persists across steps or turns, such as a session, a merge rule, or a retry, that check is invariant tests over several turns. The plan may name one or two extra review roles when another discipline would change the review. An ordinary change names none.
+
 Planning can offer [setup, maintenance, methods, or verifier work](project-improvement.md) for concrete task-relevant needs. You can accept, revise, or decline. Only selected additions enter the plan, and approved matching scope needs no repeated approval. Declined or unanswered offers are carried forward without repeated offers for unchanged scope.
 
 ## When another task already uses this repository

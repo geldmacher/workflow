@@ -57,7 +57,7 @@
   },
   "limits": {
     "discovery": 700,
-    "plan": 2900,
+    "plan": 3800,
     "review": 2100,
     "correction": 1500,
     "learning": 2600,
@@ -972,6 +972,19 @@
           "maximum": 1597,
           "previousLimit": 1600,
           "limit": 1800
+        }
+      }
+    },
+    {
+      "date": "2026-11-30",
+      "reason": "Hold the three planning answers for expert approach, raw material, and external proof, plus the multi-turn invariant-test subcase and optional review roles. plan-work and the implementation requirements both carry the proof rule, and the plan scenario loads both. Its document list is unchanged: the working agreement, plan-work, the implementation requirements, and the host command where one exists. Cursor rose from 2728 to 3145 estimated tokens; Codex 2670 to 3087; Agent Plugins 2599 to 3017; OpenCode 2699 to 3117.",
+      "selection": "Only plan exceeded its limit after that text. The other limits stay unchanged, including scenarios that now warn above 90%. This criterion does not trigger future automatic changes or approvals.",
+      "method": "Largest current host measurement plus 20%, rounded up to 100 estimated tokens. Existing baselines are retained; normal checks never update limits.",
+      "scenarios": {
+        "plan": {
+          "maximum": 3145,
+          "previousLimit": 2900,
+          "limit": 3800
         }
       }
     }
