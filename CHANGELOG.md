@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 7.15.0
+
 - Name proportionate checks and expected results in plans. Implementation reports actual results or evidence gaps. Review requires the necessary evidence and accepts earlier plan formats.
 - Test sequences when correctness depends on ordered state transitions. Plans can add concrete specialist review checks when they would change the review.
 
