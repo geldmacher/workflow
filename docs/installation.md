@@ -2,7 +2,7 @@
 
 Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) to install or update Workflow in Grok Build (formerly Cursor), Codex, or OpenCode. These paths use the same verified release packages. You do not need a repository checkout, Node.js, or npm.
 
-Here, **host** means the coding environment you use: Grok Build, Codex, or OpenCode. Grok Build was renamed from Cursor on 2026-11-30. The desktop plugin format is unchanged: `.cursor-plugin/plugin.json`, `~/.cursor/plugins/local/<name>`, `.cursor/rules/`, `.cursor/skills/`, `${CURSOR_PLUGIN_ROOT}`, and the existing hook events. The release archive and internal host key remain `cursor` (`geldmacher-workflow-cursor-<tag>.zip`). A new desktop install is `/Applications/Grok Build.app` or `~/Applications/Grok Build.app`. An install updated from Cursor keeps `/Applications/Cursor.app`, because updates do not move the app. Those app folders are the same desktop host. Do not install this desktop package into `.grok/plugins/` or `~/.grok/plugins/`; the Grok Build Terminal UI is not a supported target. Installation targets support macOS, Linux, and Windows. The OpenCode package targets OpenCode 2.1.2 only (`@opencode/cli`). npm `opencode-ai` remains the OpenCode 1.x line and is not a supported host.
+Here, **host** means the coding environment you use. Grok Build is the desktop app formerly called Cursor. Its archive uses the `cursor` key. See [Grok Build installation](#grok-build-formerly-cursor) for desktop paths. Installation targets support macOS, Linux, and Windows. The OpenCode package targets OpenCode 2.1.2 only (`@opencode/cli`). npm `opencode-ai` remains the OpenCode 1.x line and is not a supported host.
 
 | Task | Manually | With your own agent |
 |---|---|---|
@@ -56,7 +56,7 @@ If you have local edits, a development version, or a newer version, the agent re
 
 ## Activate in Grok Build (formerly Cursor)
 
-After file installation, reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and start a fresh task. Check that the expected Workflow skills are available, for example `/plan-work`. See [Grok Build details and rollback](#grok-build-formerly-cursor) for paths and recovery. The plugin stays in `~/.cursor/plugins/local/geldmacher-workflow`.
+After file installation, reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and start a fresh task. Check that the expected Workflow skills are available, for example `/plan-work`. See [Grok Build details and rollback](#grok-build-formerly-cursor) for paths and recovery.
 
 ## Activate in Codex
 
@@ -99,7 +99,7 @@ Each Workflow GitHub Release contains separate packages for Grok Build (`cursor`
 
 ## Select one release and host
 
-Use explicit harness context and the user's requested target to select Grok Build (`cursor`), Codex, or OpenCode, and determine the operating system and actual user home/configuration location. Grok Build and Cursor name the same desktop host. The existence of several hosts' directories, or of `/Applications/Grok Build.app`, `~/Applications/Grok Build.app`, or `/Applications/Cursor.app`, does not select all of them and does not by itself choose a host. Ask only when the target or environment remains ambiguous. When this guide is read from the selected release tag, OpenCode 2.1.2 is a supported host even if an older installed skill names only Cursor and Codex. Other harnesses, including the Grok Build Terminal UI, are unsupported installation targets even if they can load the portable skill. Do not install this package into `~/.agents/skills`, `~/.claude/skills`, `.grok/plugins/`, or `~/.grok/plugins/`.
+Use explicit harness context and the user's requested target to select Grok Build (`cursor`), Codex, or OpenCode, and determine the operating system and actual user home/configuration location. Installed directories and app bundles alone do not identify the requested host. Ask only when the target or environment remains ambiguous. When this guide is read from the selected release tag, OpenCode 2.1.2 is a supported host even if an older installed skill names only Cursor and Codex. Other harnesses, including the Grok Build Terminal UI, are unsupported installation targets even if they can load the portable skill. Do not install this package into `~/.agents/skills`, `~/.claude/skills`, `.grok/plugins/`, or `~/.grok/plugins/`.
 
 Resolve `https://api.github.com/repos/geldmacher/workflow/releases/latest` or the equivalent GitHub release metadata once. Require a published, non-draft, non-prerelease release of `geldmacher/workflow` with a stable `vMAJOR.MINOR.PATCH` tag. Retain that tag, release URL, and its exact asset URLs for the entire run. Do not resolve `latest` separately for each download. Missing release data, assets, rate limits, or authentication failures stop installation; never fall back to a branch build or another repository.
 
@@ -190,7 +190,9 @@ Install the desktop package at the local plugin path. The directory name stays `
 
 The manifest inside the package is `.cursor-plugin/plugin.json`. Host rules and skills stay under `.cursor/rules/` and `.cursor/skills/`. `${CURSOR_PLUGIN_ROOT}` and the existing hook events are unchanged. Do not rename these paths to `.grok`.
 
-For a first installation, extract the archive to a temporary directory and move its single `geldmacher-workflow` directory to that destination. For an update, remove the current directory, place the new complete directory at the same path, and do not merge old and new files or keep the old directory. Then reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and check the available skills in a fresh task. Reload the app you actually run: `/Applications/Grok Build.app`, `~/Applications/Grok Build.app`, or, for an install updated from Cursor, `/Applications/Cursor.app`. Installation on disk and live activation are separate checks. The plugin path above is the same for each of those apps.
+For a first installation, extract the archive to a temporary directory and move its single `geldmacher-workflow` directory to that destination. For an update, remove the current directory, place the new complete directory at the same path, and do not merge old and new files or keep the old directory. Then reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and check the available skills in a fresh task. Installation on disk and live activation are separate checks.
+
+On macOS, reload the desktop app you use. Common locations are `/Applications/Grok Build.app` and `~/Applications/Grok Build.app`. An installation updated from Cursor may still use `/Applications/Cursor.app`. All use the plugin path above.
 
 To roll back, install an older GitHub release with the same verified procedure: download that tag's archive, verify it, replace the package directory, reload Grok Build, and check the installed package in a fresh task. Do not combine files from different versions. Keep that release's archive, `SHA256SUMS`, and `provenance.json` so the installed bytes remain verifiable.
 

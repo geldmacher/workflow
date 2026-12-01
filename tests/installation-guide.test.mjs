@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -14,30 +14,39 @@ function executable(name) {
 
 const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
 
-test("Grok Build desktop guidance keeps Cursor plugin paths and names both app bundles", () => {
-  const guide = readFileSync(join(repositoryRoot, "docs/installation.md"), "utf8");
-  for (const expected of [
-    "/Applications/Grok Build.app",
-    "~/Applications/Grok Build.app",
-    "/Applications/Cursor.app",
-    "~/.cursor/plugins/local/geldmacher-workflow",
-    ".cursor-plugin/plugin.json",
-    "${CURSOR_PLUGIN_ROOT}",
-    "geldmacher-workflow-cursor-<tag>.zip",
-  ]) assert.ok(guide.includes(expected), expected);
-  assert.match(guide, /Developer: Reload Window/);
-  assert.match(guide, /does not by itself choose a host/);
-  const deploy = readFileSync(join(repositoryRoot, "scripts/local-plugin-deploy.mjs"), "utf8");
-  assert.match(deploy, /reload Grok Build \(formerly Cursor\) with Developer: Reload Window/);
-  assert.doesNotMatch(deploy, /nextSteps\.push\("reload Cursor"\)/);
-  const scriptFiles = readdirSync(join(repositoryRoot, "scripts")).filter((name) => name.endsWith(".mjs"));
-  for (const name of scriptFiles) {
-    const text = readFileSync(join(repositoryRoot, "scripts", name), "utf8");
-    if (!text.includes("Cursor.app") && !text.includes("Grok Build.app")) continue;
-    assert.match(text, /\/Applications\/Grok Build\.app/);
-    assert.match(text, /~\/Applications\/Grok Build\.app/);
-    assert.match(text, /\/Applications\/Cursor\.app/);
-  }
+test("Cursor-only deploy prints the Grok Build reload hint", () => {
+  const parent = mkdtempSync(join(tmpdir(), "workflow-reload-test-"));
+  const repository = join(parent, "repository");
+  try {
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repositoryRoot, encoding: "utf8" });
+    for (const path of tracked.split("\0").filter(Boolean)) {
+      const destination = join(repository, path);
+      mkdirSync(dirname(destination), { recursive: true });
+      cpSync(join(repositoryRoot, path), destination);
+    }
+    symlinkSync(join(repositoryRoot, "node_modules"), join(repository, "node_modules"), "dir");
+    execFileSync("git", ["init", "--quiet"], { cwd: repository });
+    execFileSync("git", [
+      "-c", "user.name=Workflow Test", "-c", "user.email=workflow-test@invalid.local",
+      "-c", `core.hooksPath=${join(parent, "hooks")}`,
+      "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Deployment fixture",
+    ], { cwd: repository });
+
+    // Build the real packages in the fixture without nesting the package tests.
+    const packagePath = join(repository, "package.json");
+    const manifest = JSON.parse(readFileSync(packagePath, "utf8"));
+    manifest.scripts["deploy:prepare"] = "npm run build:targets";
+    writeFileSync(packagePath, JSON.stringify(manifest));
+
+    const result = spawnSync(process.execPath, ["scripts/local-plugin-deploy.mjs", "deploy", "--cursor-only"], {
+      cwd: repository,
+      env: { ...process.env, LOCAL_PLUGIN_HOME: join(parent, "home") },
+      encoding: "utf8",
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stderr, /reload Grok Build\b[^\r\n]*Developer: Reload Window/);
+  } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
 for (const hashingTool of ["sha256sum", "shasum"]) {

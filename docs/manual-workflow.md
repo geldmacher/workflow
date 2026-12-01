@@ -4,7 +4,7 @@ The recommended way to use Workflow is to request each phase yourself: **plan �
 
 New here? [Install Workflow](installation.md), then follow the feature example below. For a small, obvious edit, a direct request to your agent may be enough; use the full sequence when an agreed plan and review help establish the result.
 
-You can use ordinary language, such as “Create an implementation plan for CSV export.” To select a skill directly, use `/skill-name` in Grok Build (formerly Cursor) or `$skill-name` in Codex. Other compatible clients use the skill name without a prefix. The examples below use Codex; replace the prefix for your host. Grok Build still uses `/skill-name`, and its plugin files stay under `.cursor/`.
+You can use ordinary language, such as “Create an implementation plan for CSV export.” To select a skill directly, use `/skill-name` in Grok Build (formerly Cursor) or `$skill-name` in Codex. Other compatible clients use the skill name without a prefix. The examples below use Codex; replace the prefix for your host.
 
 ## Plan and implementation
 

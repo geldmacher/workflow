@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Describe the desktop host as Grok Build (formerly Cursor) in the guides, skill instructions, and Grok Build plugin manifest. When Plan mode produced the plan, use the built-in plan implementation: in Grok Build, click to build the plan; a Cursor window may still show Implement Plan. Codex still uses Implement Plan. `implement-work` remains the path when Plan mode is not used, and approving a plan still does not select it.
-- Keep the desktop package on `.cursor-plugin/plugin.json`, `~/.cursor/plugins/local/`, and the `cursor` host key. Reload Grok Build with Developer: Reload Window. New installs use `Grok Build.app` under `/Applications` or `~/Applications`; an update from Cursor keeps `Cursor.app`. Installers do not select an app bundle, and the Grok Build Terminal UI is not an added target.
+- Keep the `cursor` host key and desktop plugin layout. Document desktop app locations and reload steps in the installation guide.
 
 ## 7.15.0
 

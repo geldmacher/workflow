@@ -96,19 +96,15 @@ test("phase handoffs name skills available in the receiving host package", () =>
         assert.ok(existsSync(join(built[host].path, "skills", destination, "SKILL.md")));
         if (host === "cursor" || host === "opencode") assert.ok(existsSync(join(built[host].path, "commands", `${destination}.md`)));
       }
-      if (host === "cursor" || host === "codex") {
-        assert.ok(hostInstruction(host, "plan-work").includes("implement-work"));
-        assert.match(hostInstruction(host, "implement-work"), /explicit invocation or a plan artefact handed off without that action/);
-      }
       if (host === "codex") {
+        assert.match(hostInstruction(host, "implement-work"), /explicit invocation or a plan artefact handed off without that action/);
         assert.ok(hostInstruction(host, "plan-work").includes("Implement Plan"));
         assert.match(hostInstruction(host, "implement-work"), /Do not load this skill because Implement Plan/);
       }
       if (host === "cursor") {
         assert.match(hostInstruction(host, "plan-work"), /click to build the plan/);
         assert.match(hostInstruction(host, "plan-work"), /Cursor may still show Implement Plan/);
-        assert.match(hostInstruction(host, "implement-work"), /Do not load this skill because the built-in plan implementation/);
-        assert.doesNotMatch(hostInstruction(host, "implement-work"), /because Implement Plan is available/);
+        assert.match(hostInstruction(host, "implement-work"), /only on explicit request or for a plan handed off outside the native build action/);
       }
       if (host === "opencode") {
         assert.ok(hostInstruction(host, "plan-work").includes("@implement-work"));

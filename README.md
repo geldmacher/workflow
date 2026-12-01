@@ -14,7 +14,7 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 
 Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) for installation and updates. Choose manual installation or let your own agent handle it. No repository checkout, Node.js, or npm is needed.
 
-**Manually:** download the release archive for Grok Build, Codex, or OpenCode together with `SHA256SUMS` and `provenance.json`, verify the files, and follow the [manual installation steps](docs/installation.md#manual-installation). The Grok Build desktop archive is still `geldmacher-workflow-cursor-<tag>.zip`, and the plugin stays in `~/.cursor/plugins/local/`. For updates, follow the [manual update steps](docs/installation.md#manual-update) to replace the complete package. Rollback is installing an older GitHub release.
+**Manually:** download the release archive for Grok Build, Codex, or OpenCode together with `SHA256SUMS` and `provenance.json`, verify the files, and follow the [manual installation steps](docs/installation.md#manual-installation). For Grok Build desktop, choose `geldmacher-workflow-cursor-<tag>.zip`. For updates, follow the [manual update steps](docs/installation.md#manual-update) to replace the complete package. Rollback is installing an older GitHub release.
 
 **With your agent:** for a first installation, paste this into Grok Build, Codex, or OpenCode in a mode that can make changes:
 
@@ -28,7 +28,7 @@ Your agent needs GitHub access and permission to install the plugin. The selecte
 - Codex: `$install-release Update Workflow to the latest stable release for Codex.`
 - OpenCode: `@install-release Update Workflow to the latest stable release for OpenCode.`
 
-Follow the reported activation steps: reload Grok Build with Developer: Reload Window, or restart the desktop app; in Codex, restart the app and install or refresh Workflow in the Plugins Directory; in OpenCode, start a new session. Grok Build still loads this plugin from `~/.cursor/plugins/local/`. See the [installation guide](docs/installation.md) for details and troubleshooting.
+Follow the reported activation steps: reload Grok Build with Developer: Reload Window, or restart the desktop app; in Codex, restart the app and install or refresh Workflow in the Plugins Directory; in OpenCode, start a new session. See the [installation guide](docs/installation.md) for details and troubleshooting.
 
 ## Start with the manual workflow
 
