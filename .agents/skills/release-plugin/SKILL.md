@@ -1,6 +1,6 @@
 ---
 name: release-plugin
-description: Choose the appropriate semantic version and complete this repository's validated Cursor, Codex, and OpenCode GitHub Release in one invocation. Use only when the user explicitly invokes $release-plugin in this repository.
+description: Choose the appropriate semantic version and complete this repository's validated Grok Build (formerly Cursor), Codex, and OpenCode GitHub Release in one invocation. Use only when the user explicitly invokes $release-plugin in this repository. The Grok Build archive keeps the `cursor` host key.
 ---
 
 # Release Plugin

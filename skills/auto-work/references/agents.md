@@ -1,6 +1,6 @@
 # Task-local agents
 
-Before phases, also Dark, inspect native schema/catalog/settings/overrides; read [Codex](codex.md) or [Cursor](cursor.md).
+Before phases, also Dark, inspect native schema/catalog/settings/overrides; read [Codex](codex.md) or [Grok Build](cursor.md).
 
 Resolve four roles together: recommend available IDs/options by complexity/risk, never maximum effort by default. Offer acceptance, edits or one model; Correct may share Implement. Verification agents need a purpose; commands have no model. Complete selections need no repeat; choose inheritance/defaults explicitly.
 

@@ -1142,7 +1142,7 @@ async function main() {
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   if (!dryRun) {
     const nextSteps = [];
-    if (hosts.includes("cursor")) nextSteps.push("reload Cursor");
+    if (hosts.includes("cursor")) nextSteps.push("reload Grok Build (formerly Cursor) with Developer: Reload Window");
     if (hosts.includes("codex")) nextSteps.push("start a new Codex task");
     if (hosts.includes("opencode")) nextSteps.push("start a new OpenCode session");
     process.stderr.write(`${nextSteps.join(" and ")}; hosts were not restarted automatically.\n`);

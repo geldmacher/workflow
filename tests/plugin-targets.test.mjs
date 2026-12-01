@@ -37,10 +37,10 @@ test("all host packages are reproducible, closed, and valid without a runtime", 
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("Cursor and Codex host instructions stay on their existing wording", () => {
-  assert.equal(hostInstruction("cursor", "plan-work"), "For standalone planning, stay read-only and use the native Cursor plan when Plan Mode is active or the host requires it. Do not request a mode switch only to satisfy formatting. Never bypass an actual host read-only mode. Direct the human to check it and use Implement Plan, then commission /review-work in Ask Mode. When Plan mode is not used, /implement-work applies a supplied plan artefact. Within expressly commissioned Auto-Work, use its plan approval rules and native execution without requesting a manual phase-mode switch.");
+test("Grok Build and Codex host instructions keep their plan-implementation contracts", () => {
+  assert.equal(hostInstruction("cursor", "plan-work"), "For standalone planning, stay read-only and use the native Grok Build or Cursor plan when Plan Mode is active or the host requires it. Do not request a mode switch only to satisfy formatting. Never bypass an actual host read-only mode. Direct the human to check it and use the built-in plan implementation (Grok Build: click to build the plan; Cursor may still show Implement Plan), then commission /review-work in Ask Mode. When Plan mode is not used, /implement-work applies a supplied plan artefact. Within expressly commissioned Auto-Work, use its plan approval rules and native execution without requesting a manual phase-mode switch.");
   assert.equal(hostInstruction("codex", "plan-work"), "For standalone planning, stay read-only. When Codex Plan mode is active or the host requires it, return the complete plan inside one native <proposed_plan> block. Do not request a mode switch only to satisfy that format. Never bypass an actual host read-only mode. Direct the human to check the plan and use Implement Plan, then commission $review-work. When Plan mode is not used, $implement-work applies a supplied plan artefact. Within expressly commissioned Auto-Work, apply its Light or Dark plan approval rules.");
-  assert.equal(hostInstruction("cursor", "auto-work"), "Read [Cursor delegation](references/cursor.md). Use Agent Mode; standalone Ask Mode does not govern delegated Review. Do not require manual mode switches for internal phases.");
+  assert.equal(hostInstruction("cursor", "auto-work"), "Read [Grok Build delegation](references/cursor.md). Use Agent Mode; standalone Ask Mode does not govern delegated Review. Do not require manual mode switches for internal phases.");
   assert.equal(hostInstruction("codex", "auto-work"), "Read [Codex delegation](references/codex.md). If read-only Plan mode prevents implementation, hand off the authorized sequence to native implementation. Do not require manual mode switches for internal phases.");
   assert.match(hostInstruction("opencode", "auto-work"), /references\/opencode\.md/);
   assert.doesNotMatch(hostInstruction("cursor", "work-status"), /@skill-id|build agent/);
@@ -96,10 +96,15 @@ test("phase handoffs name skills available in the receiving host package", () =>
         assert.ok(existsSync(join(built[host].path, "skills", destination, "SKILL.md")));
         if (host === "cursor" || host === "opencode") assert.ok(existsSync(join(built[host].path, "commands", `${destination}.md`)));
       }
-      if (host === "cursor" || host === "codex") {
+      if (host === "codex") {
+        assert.match(hostInstruction(host, "implement-work"), /explicit invocation or a plan artefact handed off without that action/);
         assert.ok(hostInstruction(host, "plan-work").includes("Implement Plan"));
-        assert.ok(hostInstruction(host, "plan-work").includes("implement-work"));
         assert.match(hostInstruction(host, "implement-work"), /Do not load this skill because Implement Plan/);
+      }
+      if (host === "cursor") {
+        assert.match(hostInstruction(host, "plan-work"), /click to build the plan/);
+        assert.match(hostInstruction(host, "plan-work"), /Cursor may still show Implement Plan/);
+        assert.match(hostInstruction(host, "implement-work"), /only on explicit request or for a plan handed off outside the native build action/);
       }
       if (host === "opencode") {
         assert.ok(hostInstruction(host, "plan-work").includes("@implement-work"));
@@ -348,7 +353,7 @@ test("Cursor command descriptions follow changed skill metadata while source ali
       assert.equal(alias.name, skill.name);
       assert.equal(alias.description, skill.description);
     }
-    assert.ok(readFileSync(command, "utf8").includes("Use Cursor Ask Mode."));
+    assert.ok(readFileSync(command, "utf8").includes("Use Grok Build or Cursor Ask Mode."));
     assert.deepEqual(validateTarget(built.cursor.path, "cursor", built.version, root), []);
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });

@@ -25,7 +25,7 @@ absolute paths/cwd, per-call/outer response budgets; raw output destinations>.
 new rule/check paths/owners; intact check bodies; report path>
 ```
 
-FIRST TOOL follows the live [Codex](codex.md) or [Cursor](cursor.md) schema, and every Shell call sets the assignment cwd. The child checks the three supplied fields before repository access; with an exact reference, it reads that reference first. If a field is blank, it reads only the named rules at the supplied cwd, then returns the block unchanged and names the missing fields; it does not look up or fill in values. It reads all rules before diagnostics, AGENTS.md, or source. Inherited context adds no read roots. The child returns the original block or an exact copy, its report, and its proof.
+FIRST TOOL follows the live [Codex](codex.md) or [Grok Build](cursor.md) schema, and every Shell call sets the assignment cwd. The child checks the three supplied fields before repository access; with an exact reference, it reads that reference first. If a field is blank, it reads only the named rules at the supplied cwd, then returns the block unchanged and names the missing fields; it does not look up or fill in values. It reads all rules before diagnostics, AGENTS.md, or source. Inherited context adds no read roots. The child returns the original block or an exact copy, its report, and its proof.
 
 Read retained reports and baselines in place. New rule and check outputs use native results or assigned temporary files outside the repository, with exact paths, owners, and rights; make no extra copies and grant no extra rights. Retain complete `cat` or `tee` output, not quotations. Use no shell substitution and no observer or transcript access. Without a permitted route, record the proof as missing and stop.
 

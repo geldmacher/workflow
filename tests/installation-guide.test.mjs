@@ -1,15 +1,53 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 function executable(name) {
   const result = spawnSync("sh", ["-c", 'command -v "$1"', "sh", name], { encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
 }
+
+const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
+
+test("Cursor-only deploy prints the Grok Build reload hint", () => {
+  const parent = mkdtempSync(join(tmpdir(), "workflow-reload-test-"));
+  const repository = join(parent, "repository");
+  try {
+    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repositoryRoot, encoding: "utf8" });
+    for (const path of tracked.split("\0").filter(Boolean)) {
+      const destination = join(repository, path);
+      mkdirSync(dirname(destination), { recursive: true });
+      cpSync(join(repositoryRoot, path), destination);
+    }
+    symlinkSync(join(repositoryRoot, "node_modules"), join(repository, "node_modules"), "dir");
+    execFileSync("git", ["init", "--quiet"], { cwd: repository });
+    execFileSync("git", [
+      "-c", "user.name=Workflow Test", "-c", "user.email=workflow-test@invalid.local",
+      "-c", `core.hooksPath=${join(parent, "hooks")}`,
+      "commit", "--quiet", "--allow-empty", "--no-gpg-sign", "-m", "Deployment fixture",
+    ], { cwd: repository });
+
+    // Build the real packages in the fixture without nesting the package tests.
+    const packagePath = join(repository, "package.json");
+    const manifest = JSON.parse(readFileSync(packagePath, "utf8"));
+    manifest.scripts["deploy:prepare"] = "npm run build:targets";
+    writeFileSync(packagePath, JSON.stringify(manifest));
+
+    const result = spawnSync(process.execPath, ["scripts/local-plugin-deploy.mjs", "deploy", "--cursor-only"], {
+      cwd: repository,
+      env: { ...process.env, LOCAL_PLUGIN_HOME: join(parent, "home") },
+      encoding: "utf8",
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.match(result.stderr, /reload Grok Build\b[^\r\n]*Developer: Reload Window/);
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
 
 for (const hashingTool of ["sha256sum", "shasum"]) {
   test(`installation guide stops on any checksum failure using ${hashingTool}`, (t) => {

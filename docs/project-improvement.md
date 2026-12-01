@@ -82,7 +82,7 @@ To accept, ask:
 
 > $learn-from-work Save the confirmed CSV export lessons from this task.
 
-Use `/learn-from-work` in Cursor Agent Mode. In other compatible clients, use `learn-from-work`.
+Use `/learn-from-work` in Grok Build or Cursor Agent Mode. In other compatible clients, use `learn-from-work`.
 
 The skill rechecks current evidence, later changes, existing guidance, duplicates, and conflicts before saving. Unless you narrow the request, it considers the complete available open collection. Its report names saved files and lessons, merged or retired candidates, and anything still unresolved. It reads back the saved guidance before reporting successful integration; a repeated or interrupted request checks the destination first to avoid duplicates.
 

@@ -1,8 +1,8 @@
 # Install and update Workflow from releases
 
-Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) to install or update Workflow in Cursor, Codex, or OpenCode. These paths use the same verified release packages. You do not need a repository checkout, Node.js, or npm.
+Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) to install or update Workflow in Grok Build (formerly Cursor), Codex, or OpenCode. These paths use the same verified release packages. You do not need a repository checkout, Node.js, or npm.
 
-Here, **host** means the coding environment you use: Cursor, Codex, or OpenCode. Installation targets support macOS, Linux, and Windows. The OpenCode package targets OpenCode 2.1.2 only (`@opencode/cli`). npm `opencode-ai` remains the OpenCode 1.x line and is not a supported host.
+Here, **host** means the coding environment you use. Grok Build is the desktop app formerly called Cursor. Its archive uses the `cursor` key. See [Grok Build installation](#grok-build-formerly-cursor) for desktop paths. Installation targets support macOS, Linux, and Windows. The OpenCode package targets OpenCode 2.1.2 only (`@opencode/cli`). npm `opencode-ai` remains the OpenCode 1.x line and is not a supported host.
 
 | Task | Manually | With your own agent |
 |---|---|---|
@@ -12,10 +12,10 @@ Here, **host** means the coding environment you use: Cursor, Codex, or OpenCode.
 ## Manual installation
 
 1. Open the [latest stable release](https://github.com/geldmacher/workflow/releases/latest) and keep its version and tag for all following steps.
-2. Under **Assets**, download `geldmacher-workflow-cursor-<tag>.zip` for Cursor, `geldmacher-workflow-codex-<tag>.zip` for Codex, or `geldmacher-workflow-opencode-<tag>.zip` for OpenCode, plus `SHA256SUMS` and `provenance.json` from that same release. Use the host archive, not GitHub's automatically generated source-code archives.
+2. Under **Assets**, download `geldmacher-workflow-cursor-<tag>.zip` for Grok Build (host key `cursor`), `geldmacher-workflow-codex-<tag>.zip` for Codex, or `geldmacher-workflow-opencode-<tag>.zip` for OpenCode, plus `SHA256SUMS` and `provenance.json` from that same release. Use the host archive, not GitHub's automatically generated source-code archives.
 3. [Verify the download](#verify-the-download): check the archive and `provenance.json` against `SHA256SUMS`, confirm the release identity, and inspect the archive before extracting it into a temporary directory.
-4. Follow [safe placement](#compare-and-safely-replace) and the instructions for [Cursor](#cursor), [Codex](#codex), or [OpenCode](#opencode). Move the complete `geldmacher-workflow` directory to the documented plugin path, including its hidden files. For Codex, also register the source in your personal Marketplace as described there. For OpenCode, register the packaged `skills/` directory and install the slash commands as described there.
-5. Complete [Cursor activation](#activate-in-cursor) or [Codex activation](#activate-in-codex), then start a fresh task.
+4. Follow [safe placement](#compare-and-safely-replace) and the instructions for [Grok Build](#grok-build-formerly-cursor), [Codex](#codex), or [OpenCode](#opencode). Move the complete `geldmacher-workflow` directory to the documented plugin path, including its hidden files. For Codex, also register the source in your personal Marketplace as described there. For OpenCode, register the packaged `skills/` directory and install the slash commands as described there.
+5. Complete [Grok Build activation](#activate-in-grok-build-formerly-cursor) or [Codex activation](#activate-in-codex), then start a fresh task.
 
 The [technical reference](#technical-installation-reference) below supplies the checks, paths, and Codex Marketplace example for these steps.
 
@@ -24,7 +24,7 @@ The [technical reference](#technical-installation-reference) below supplies the 
 1. Download and verify the new stable release exactly as in [manual installation](#manual-installation).
 2. [Compare it with your existing installation](#compare-and-safely-replace). If the source files are identical, no replacement is needed. Resolve local edits, development versions, or a newer installed version before replacing anything.
 3. Prepare the complete new package on the destination filesystem. Follow the [safe replacement procedure](#compare-and-safely-replace); replace the whole directory instead of merging files. Do not keep a copy of the previous package.
-4. Complete the host's activation steps again. In Codex, refresh or reinstall through the Plugins Directory and verify the installed copy. The [Cursor](#cursor), [Codex](#codex), and [OpenCode](#opencode) sections describe rollback as installing an older GitHub release.
+4. Complete the host's activation steps again. In Codex, refresh or reinstall through the Plugins Directory and verify the installed copy. The [Grok Build](#grok-build-formerly-cursor), [Codex](#codex), and [OpenCode](#opencode) sections describe rollback as installing an older GitHub release.
 
 ## Install or update with your agent
 
@@ -42,7 +42,7 @@ The prompt needs a published release containing `install-release`. If the select
 
 Use the included `install-release` skill in a mode that can make changes. Copy the prompt for your host:
 
-- Cursor: `/install-release Update Workflow to the latest stable release for Cursor.`
+- Grok Build (formerly Cursor): `/install-release Update Workflow to the latest stable release for Grok Build.`
 - Codex: `$install-release Update Workflow to the latest stable release for Codex.`
 - OpenCode: `@install-release Update Workflow to the latest stable release for OpenCode.` `/install-release` sends the same request.
 
@@ -54,9 +54,9 @@ The agent compares the release with the existing installation and preserves unre
 
 If you have local edits, a development version, or a newer version, the agent reports the difference before replacing anything. You can ask for an explanation or inspection instead; that does not authorize installation.
 
-## Activate in Cursor
+## Activate in Grok Build (formerly Cursor)
 
-After file installation, reload Cursor and start a fresh task. Check that the expected Workflow skills are available, for example `/plan-work`. See [Cursor details and rollback](#cursor) for paths and recovery.
+After file installation, reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and start a fresh task. Check that the expected Workflow skills are available, for example `/plan-work`. See [Grok Build details and rollback](#grok-build-formerly-cursor) for paths and recovery.
 
 ## Activate in Codex
 
@@ -83,7 +83,7 @@ After the package, skills registration, and commands are in place, start a new O
 | Files installed, but skills still unavailable | Complete the activation steps above and check the installed copy in a fresh task. |
 | An interrupted replacement or registration | Stop and follow the reported surviving paths. Recovery is installing an older GitHub release with the normal verified procedure. Do not create a backup directory. |
 
-Your agent needs GitHub access, download and JSON-reading tools, SHA-256 hashing, ZIP inspection and extraction, and permission to write the selected plugin location. Available shell tools or PowerShell/.NET can provide these; GitHub CLI is optional. Missing tools or permissions must be reported, not installed or changed automatically. Hosts other than Cursor, Codex, and OpenCode 2.1.2 are not supported installation targets.
+Your agent needs GitHub access, download and JSON-reading tools, SHA-256 hashing, ZIP inspection and extraction, and permission to write the selected plugin location. Available shell tools or PowerShell/.NET can provide these; GitHub CLI is optional. Missing tools or permissions must be reported, not installed or changed automatically. Hosts other than Grok Build (the `cursor` package), Codex, and OpenCode 2.1.2 are not supported installation targets.
 
 Once activated, follow the [manual working guide](manual-workflow.md) for your first task. The optional [experimental Auto-Work approach](auto-work.md) is explained separately.
 
@@ -95,11 +95,11 @@ Read the skill and linked instructions from the selected release tag through Git
 
 Workflow installs as a host-specific package of skills and reference documents. Replace whole package directories when updating; old package files must not remain mixed into the new version.
 
-Each Workflow GitHub Release contains separate packages for Cursor, Codex, and OpenCode. Download only the archive for the intended host plus `SHA256SUMS` and `provenance.json` from the [latest GitHub Release](https://github.com/geldmacher/workflow/releases/latest). You do not need the other host archives or `RELEASE_NOTES.md` to verify this selected download. Do not install an archive until both the selected archive and `provenance.json` match their entries in `SHA256SUMS`. Extra checksum lines for the other hosts are expected and are not a mismatch.
+Each Workflow GitHub Release contains separate packages for Grok Build (`cursor`), Codex, and OpenCode. Download only the archive for the intended host plus `SHA256SUMS` and `provenance.json` from the [latest GitHub Release](https://github.com/geldmacher/workflow/releases/latest). You do not need the other host archives or `RELEASE_NOTES.md` to verify this selected download. Do not install an archive until both the selected archive and `provenance.json` match their entries in `SHA256SUMS`. Extra checksum lines for the other hosts are expected and are not a mismatch.
 
 ## Select one release and host
 
-Use explicit harness context and the user's requested target to select Cursor, Codex, or OpenCode, and determine the operating system and actual user home/configuration location. The existence of several hosts' directories does not select all of them. Ask only when the target or environment remains ambiguous. When this guide is read from the selected release tag, OpenCode 2.1.2 is a supported host even if an older installed skill names only Cursor and Codex. Other harnesses are unsupported installation targets even if they can load the portable skill. Do not install this package into `~/.agents/skills` or `~/.claude/skills`.
+Use explicit harness context and the user's requested target to select Grok Build (`cursor`), Codex, or OpenCode, and determine the operating system and actual user home/configuration location. Installed directories and app bundles alone do not identify the requested host. Ask only when the target or environment remains ambiguous. When this guide is read from the selected release tag, OpenCode 2.1.2 is a supported host even if an older installed skill names only Cursor and Codex. Other harnesses, including the Grok Build Terminal UI, are unsupported installation targets even if they can load the portable skill. Do not install this package into `~/.agents/skills`, `~/.claude/skills`, `.grok/plugins/`, or `~/.grok/plugins/`.
 
 Resolve `https://api.github.com/repos/geldmacher/workflow/releases/latest` or the equivalent GitHub release metadata once. Require a published, non-draft, non-prerelease release of `geldmacher/workflow` with a stable `vMAJOR.MINOR.PATCH` tag. Retain that tag, release URL, and its exact asset URLs for the entire run. Do not resolve `latest` separately for each download. Missing release data, assets, rate limits, or authentication failures stop installation; never fall back to a branch build or another repository.
 
@@ -161,7 +161,7 @@ Before extraction, inspect every ZIP entry using a tool that exposes entry types
 
 Every archive must expand to exactly one top-level `geldmacher-workflow/` directory. Avoid an additional nesting level such as `geldmacher-workflow/geldmacher-workflow/`. Before installation, confirm that the host manifest is located at:
 
-- Cursor: `geldmacher-workflow/.cursor-plugin/plugin.json`
+- Grok Build (formerly Cursor): `geldmacher-workflow/.cursor-plugin/plugin.json`
 - Codex: `geldmacher-workflow/.codex-plugin/plugin.json`
 - OpenCode: `geldmacher-workflow/.opencode-plugin/plugin.json`
 
@@ -181,16 +181,20 @@ Recheck that the destination and Marketplace have not changed since inspection. 
 
 These steps cover source replacement and registration. A later activation failure does not restore the previous package or justify manual cache edits. Follow the selected host's activation steps, or install an older GitHub release, and report what remains unverified.
 
-## Cursor
+## Grok Build (formerly Cursor)
 
-Install the contents at the local Cursor plugin path:
+Install the desktop package at the local plugin path. The directory name stays `.cursor` because Grok Build Desktop reads that location:
 
 - macOS/Linux: `~/.cursor/plugins/local/geldmacher-workflow`
 - Windows: `%USERPROFILE%\.cursor\plugins\local\geldmacher-workflow`
 
-For a first installation, extract the archive to a temporary directory and move its single `geldmacher-workflow` directory to that destination. For an update, remove the current directory, place the new complete directory at the same path, and do not merge old and new files or keep the old directory. Then reload Cursor and check the available skills in a fresh task. Installation on disk and live activation are separate checks.
+The manifest inside the package is `.cursor-plugin/plugin.json`. Host rules and skills stay under `.cursor/rules/` and `.cursor/skills/`. `${CURSOR_PLUGIN_ROOT}` and the existing hook events are unchanged. Do not rename these paths to `.grok`.
 
-To roll back, install an older GitHub release with the same verified procedure: download that tag's archive, verify it, replace the package directory, reload Cursor, and check the installed package in a fresh task. Do not combine files from different versions. Keep that release's archive, `SHA256SUMS`, and `provenance.json` so the installed bytes remain verifiable.
+For a first installation, extract the archive to a temporary directory and move its single `geldmacher-workflow` directory to that destination. For an update, remove the current directory, place the new complete directory at the same path, and do not merge old and new files or keep the old directory. Then reload Grok Build with **Developer: Reload Window**, or restart the desktop app, and check the available skills in a fresh task. Installation on disk and live activation are separate checks.
+
+On macOS, reload the desktop app you use. Common locations are `/Applications/Grok Build.app` and `~/Applications/Grok Build.app`. An installation updated from Cursor may still use `/Applications/Cursor.app`. All use the plugin path above.
+
+To roll back, install an older GitHub release with the same verified procedure: download that tag's archive, verify it, replace the package directory, reload Grok Build, and check the installed package in a fresh task. Do not combine files from different versions. Keep that release's archive, `SHA256SUMS`, and `provenance.json` so the installed bytes remain verifiable.
 
 ## Codex
 
@@ -255,7 +259,7 @@ Install the complete package at:
 
 OpenCode 2.1.2 discovers skills from `~/.config/opencode/skills/<id>/SKILL.md` and from directories listed in the `skills` array of `opencode.json` or `opencode.jsonc`. This package stays one directory so shared `references/` files remain beside `skills/<name>/SKILL.md`. Paths such as `../../references/workflow.md` stay relative to the skill directory and are not rewritten. Register that skills directory with an absolute path or `~/.config/opencode/geldmacher-workflow/skills`. Relative paths in `skills` are resolved from the working directory, not from the config file, so do not use a relative entry.
 
-Skill ids are the directory names (`plan-work`, `implement-work`, and the other packaged skills). Model auto-invocation stays enabled. `implement-work` is selected by `@implement-work`, `/implement-work`, or a supplied plan artefact outside a host Implement Plan action; approving a plan does not select it. A user selects any skill with `@name`. The same name is also a slash command: `/plan-work` loads that skill. Commands live in `commands/<name>.md` inside the package and are installed to `~/.config/opencode/commands/<name>.md`. The manual sequence is the plan agent or `/plan-work`, then `/implement-work` in the build agent with the plan artefact.
+Skill ids are the directory names (`plan-work`, `implement-work`, and the other packaged skills). Model auto-invocation stays enabled. `implement-work` is selected by `@implement-work`, `/implement-work`, or a supplied plan artefact outside the host's built-in plan implementation; approving a plan does not select it. In Grok Build that action is click to build the plan. In Codex it is Implement Plan. OpenCode has no separate built-in plan button. A user selects any skill with `@name`. The same name is also a slash command: `/plan-work` loads that skill. Commands live in `commands/<name>.md` inside the package and are installed to `~/.config/opencode/commands/<name>.md`. The manual sequence is the plan agent or `/plan-work`, then `/implement-work` in the build agent with the plan artefact.
 
 The OpenCode config is shared with every other plugin. Merge only, touch only this plugin's own entries, and never write backups. If `~/.config/opencode/opencode.json` exists, add this package's skills path to its `skills` array when that path is absent. Keep every other key and every other skills entry, and do not add a duplicate. If only `opencode.jsonc` exists, leave that file unchanged and create `opencode.json` with the one `skills` entry; OpenCode combines skills arrays from both files. If neither file exists, create `opencode.json`:
 
@@ -278,4 +282,4 @@ For rollback after an update, install an older GitHub release with the normal ve
 
 ## Verify the installed layout
 
-After copying, verify that the manifest sits directly below the destination, that its `name` is `geldmacher-workflow`, and that its `version` matches the selected release. For OpenCode, also verify that the `skills` entry points at this package's `skills/` directory and that each packaged command is present under `~/.config/opencode/commands/`. The archive checksum proves downloaded bytes; it does not prove that Cursor reloaded, the Codex Marketplace accepted the entry, a new Codex task loaded the package, or a new OpenCode session loaded the skills. Confirm those host-specific activation steps separately.
+After copying, verify that the manifest sits directly below the destination, that its `name` is `geldmacher-workflow`, and that its `version` matches the selected release. For OpenCode, also verify that the `skills` entry points at this package's `skills/` directory and that each packaged command is present under `~/.config/opencode/commands/`. The archive checksum proves downloaded bytes; it does not prove that Grok Build reloaded, the Codex Marketplace accepted the entry, a new Codex task loaded the package, or a new OpenCode session loaded the skills. Confirm those host-specific activation steps separately.
