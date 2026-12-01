@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 7.15.1
+
 - Describe the desktop host as Grok Build (formerly Cursor) in the guides, skill instructions, and Grok Build plugin manifest. When Plan mode produced the plan, use the built-in plan implementation: in Grok Build, click to build the plan; a Cursor window may still show Implement Plan. Codex still uses Implement Plan. `implement-work` remains the path when Plan mode is not used, and approving a plan still does not select it.
 - Keep the `cursor` host key and desktop plugin layout. Document desktop app locations and reload steps in the installation guide.
 
