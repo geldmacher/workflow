@@ -1,15 +1,44 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 function executable(name) {
   const result = spawnSync("sh", ["-c", 'command -v "$1"', "sh", name], { encoding: "utf8" });
   return result.status === 0 ? result.stdout.trim() : null;
 }
+
+const repositoryRoot = fileURLToPath(new URL("..", import.meta.url));
+
+test("Grok Build desktop guidance keeps Cursor plugin paths and names both app bundles", () => {
+  const guide = readFileSync(join(repositoryRoot, "docs/installation.md"), "utf8");
+  for (const expected of [
+    "/Applications/Grok Build.app",
+    "~/Applications/Grok Build.app",
+    "/Applications/Cursor.app",
+    "~/.cursor/plugins/local/geldmacher-workflow",
+    ".cursor-plugin/plugin.json",
+    "${CURSOR_PLUGIN_ROOT}",
+    "geldmacher-workflow-cursor-<tag>.zip",
+  ]) assert.ok(guide.includes(expected), expected);
+  assert.match(guide, /Developer: Reload Window/);
+  assert.match(guide, /does not by itself choose a host/);
+  const deploy = readFileSync(join(repositoryRoot, "scripts/local-plugin-deploy.mjs"), "utf8");
+  assert.match(deploy, /reload Grok Build \(formerly Cursor\) with Developer: Reload Window/);
+  assert.doesNotMatch(deploy, /nextSteps\.push\("reload Cursor"\)/);
+  const scriptFiles = readdirSync(join(repositoryRoot, "scripts")).filter((name) => name.endsWith(".mjs"));
+  for (const name of scriptFiles) {
+    const text = readFileSync(join(repositoryRoot, "scripts", name), "utf8");
+    if (!text.includes("Cursor.app") && !text.includes("Grok Build.app")) continue;
+    assert.match(text, /\/Applications\/Grok Build\.app/);
+    assert.match(text, /~\/Applications\/Grok Build\.app/);
+    assert.match(text, /\/Applications\/Cursor\.app/);
+  }
+});
 
 for (const hashingTool of ["sha256sum", "shasum"]) {
   test(`installation guide stops on any checksum failure using ${hashingTool}`, (t) => {

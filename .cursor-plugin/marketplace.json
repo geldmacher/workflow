@@ -5,13 +5,13 @@
     "email": "geldmacher.dennis@outlook.de"
   },
   "metadata": {
-    "description": "Private marketplace for the Workflow Cursor plugin by Geldmacher."
+    "description": "Private marketplace for the Workflow plugin on Grok Build (formerly Cursor) by Geldmacher."
   },
   "plugins": [
     {
       "name": "geldmacher-workflow",
       "source": ".",
-      "description": "Understandable plans, reviews, corrections, handoffs, and verified Workflow release installation through native Cursor skills."
+      "description": "Understandable plans, reviews, corrections, handoffs, and verified Workflow release installation through native Grok Build skills. Plugin files stay under .cursor-plugin/."
     }
   ]
 }
