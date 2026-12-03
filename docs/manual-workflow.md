@@ -93,7 +93,7 @@ Use this reference when you need a particular action. Planning, implementation, 
 | Implement an approved plan | Built-in plan implementation when Plan mode was used: Grok Build, click to build the plan; Cursor may still show **Implement Plan**; Codex, **Implement Plan**. Otherwise `/implement-work`, `$implement-work`, or `@implement-work` with the plan artefact. OpenCode runs that skill in the build agent |
 | Check the result against the plan | `review-work` |
 | Fix findings from a review | `correct-work` |
-| Understand a finding or decision | `explain-work` |
+| Understand a Workflow iteration or a specific part of it | `explain-work` |
 | See what is done and what remains | `work-status` |
 | Save reviewed project lessons | `learn-from-work` |
 | Find a suitable working method | `engineering-work` |
@@ -102,7 +102,9 @@ Use this reference when you need a particular action. Planning, implementation, 
 | Check task prerequisites and verification readiness | `workflow-doctor` |
 | Inspect, create, or update reusable verification instructions | `verification-work` |
 
-Explaining a finding or asking for status does not start a new review. Running existing tests does not require a separate verifier-management step.
+A plain `explain-work` request explains the whole iteration from the applicable plan through implementation, review, any corrections, and the documented result. To focus on one part, ask for it explicitly, for example “Explain only the finding about CSV escaping.” Explanation is read-only. Use `work-status` for progress and commission `review-work` for a fresh judgment.
+
+Running existing tests does not require a separate verifier-management step.
 
 In Grok Build (formerly Cursor), use Plan Mode for planning, Ask Mode for standalone review, and Agent Mode for implementation, correction, and learning. When a Grok Build plan is ready, click to build the plan. A Cursor window may still show Implement Plan for that same built-in action. In Codex, use Plan mode for planning, then Implement Plan. In OpenCode, use the plan agent or `/plan-work` to plan, then `/implement-work` in the build agent with the plan artefact. Plan mode is optional: `implement-work` is the path when that mode is not used. A read-only mode cannot make changes. An agent already in a mode that can do the read-only work should not ask for a switch only to match this preference.
 

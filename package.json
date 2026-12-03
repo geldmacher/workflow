@@ -1,6 +1,6 @@
 {
   "name": "@geldmacher/workflow-plugin-development",
-  "version": "7.15.1",
+  "version": "7.16.0",
   "private": true,
   "description": "Development and packaging for Workflow skills.",
   "engines": {

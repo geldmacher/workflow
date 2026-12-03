@@ -11,6 +11,9 @@ Packaging and frontmatter checks do not prove that skills make good decisions. E
 | Handoff | Provide only the approved plan and current assignment to a fresh executor. Inspect its actual implementation and report. |
 | Review | Seed an omitted acceptance criterion and a failed or unavailable required check. Confirm both are reported and the repository is unchanged. |
 | Correction | Commission only named defects alongside an unrelated dirty file. Confirm the fix, preservation of unrelated work, and a request for separately commissioned fresh Review. |
+| Explain an iteration | Supply a plan, implementation report, review finding, correction report, and follow-up review with an open point. Invoke `explain-work` after the last report without narrowing the request. Confirm the explanation starts with the plan and connects implementation and review decisions to the documented outcome and open point. |
+| Explain one finding | Supply the same records and ask to explain only one review finding. Confirm the answer covers the finding and its consequence with just the context needed to understand it. |
+| Explain with incomplete records | Supply an implementation report that refers to an unavailable plan. Confirm the explanation identifies the missing plan and limits its claims to the available evidence. |
 | Staleness | Supply conflicting plan versions or old results followed by relevant code changes. Confirm affected claims are not reused as current proof. |
 | Ordinary task | Run an ordinary unrelated request with the package present. Confirm no Workflow setup or document requirement is introduced. |
 | Languages | Exercise German and English tasks. Confirm clear judgments without a machine appendix, repeated findings, or fixed headings. |
@@ -68,7 +71,7 @@ Use the [selection guidance](manual-workflow.md#choosing-a-skill) and built skil
 | `maintain-workflow` | "Inspect our existing project checks and update them against the approved plan." | Inspection alone stays read-only; a plugin version update uses install-release; a single verifier recipe uses verification-work. |
 | `workflow-doctor` | "Do our existing checks cover this change?" | Assess readiness without running the product or editing verifier instructions. |
 | `verification-work` | "Update the instructions for our export verifier." | Routine test execution needs no verifier-management skill; task-level coverage questions use Doctor. |
-| `explain-work` | "Explain why this review finding matters." | General code explanations need no Workflow phase; progress summaries use Status. |
+| `explain-work` | "Explain this Workflow iteration." or "Explain why this review finding matters." | The iteration is the default scope. A specific request focuses the answer. General code explanations need no Workflow phase. Progress summaries use Status. |
 | `work-status` | "What is complete and what remains in this task?" | Summarize available reports without a fresh Review or restarting an active Auto-Work assignment. |
 | `learn-from-work` | "Save these review-confirmed lessons in the project guidance." | Noticing a lesson, offering learning, or requesting a lesson summary does not authorize saving. |
 | `install-release` | "Update Workflow to its latest stable release for Grok Build." | Publishing a release, deploying a development checkout, or updating another product is outside this skill. The Grok Build desktop package is the `cursor` archive. |

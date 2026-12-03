@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 7.16.0
+
+- Explain the whole Workflow iteration by default with `explain-work`, from the applicable plan through implementation, review, corrections, and the documented outcome. An explicitly requested decision, finding, step, or handoff focuses the explanation. Flag missing or conflicting records.
+
 ## 7.15.1
 
 - Describe the desktop host as Grok Build (formerly Cursor) in the guides, skill instructions, and Grok Build plugin manifest. When Plan mode produced the plan, use the built-in plan implementation: in Grok Build, click to build the plan; a Cursor window may still show Implement Plan. Codex still uses Implement Plan. `implement-work` remains the path when Plan mode is not used, and approving a plan still does not select it.
