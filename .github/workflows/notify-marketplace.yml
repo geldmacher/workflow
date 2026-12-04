@@ -1,0 +1,26 @@
+name: Notify Geldmacher Marketplace
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  sync:
+    if: github.event.release.draft == false && github.event.release.prerelease == false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create token for the marketplace workflow
+        id: marketplace-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          client-id: ${{ vars.MARKETPLACE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MARKETPLACE_APP_PRIVATE_KEY }}
+          owner: geldmacher
+          repositories: marketplace
+          permission-actions: write
+      - name: Start marketplace synchronization
+        env:
+          GH_TOKEN: ${{ steps.marketplace-token.outputs.token }}
+        run: gh workflow run sync-marketplace.yml --repo geldmacher/marketplace --ref main
