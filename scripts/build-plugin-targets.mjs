@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 
 export const defaultRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-export const publicSkills = ["auto-work", "correct-work", "engineering-work", "explain-work", "implement-work", "install-release", "learn-from-work", "maintain-workflow", "plan-work", "review-work", "setup-workflow", "verification-work", "work-status", "workflow-doctor"];
+export const publicSkills = ["auto-work", "correct-work", "engineering-work", "explain-work", "implement-work", "learn-from-work", "maintain-workflow", "plan-work", "review-work", "setup-workflow", "verification-work", "work-status", "workflow-doctor"];
 export const hostSkills = () => publicSkills;
 // OpenCode 2.1.2 (npm @opencode/cli). opencode-ai latest remains the 1.x line and is not a target.
 export const OPENCODE_COMPATIBILITY = "2.1.2";

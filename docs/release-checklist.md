@@ -22,7 +22,7 @@ These checks establish package correctness. Use appropriate [behavior exercises]
 
 ## Edit installation documentation
 
-The [installation guide](installation.md) is both user documentation and an execution reference for `install-release`. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the linked skill instructions as well as the reading flow.
+The [installation guide](installation.md) documents the marketplace and the manual release path. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the links and the complete reading flow.
 
 The repository test `tests/installation-guide.test.mjs` executes the guide's first `sh` code block, including checksum failure cases. If you move or edit that example, confirm that the test still exercises the intended snippet. Clearer wording must preserve the installation behavior it describes.
 

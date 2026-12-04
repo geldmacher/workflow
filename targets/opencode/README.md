@@ -10,23 +10,9 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 
 This package targets [OpenCode 2.1.2](https://opencode.ai/changelog) only (`npm` package `@opencode/cli`). The `opencode-ai` package remains OpenCode 1.x and is not supported. Skill discovery and explicit loading follow the [OpenCode 2.1 skills guide](https://opencode.ai/v2/docs/skills/). Slash commands follow the [commands guide](https://opencode.ai/v2/docs/commands/).
 
-## Install or update from a release
+## Install and update
 
-Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) for installation and updates. No repository checkout, Node.js, or npm is needed.
-
-**Manually:** download `geldmacher-workflow-opencode-<tag>.zip`, `SHA256SUMS`, and `provenance.json` from the same release, then follow the [manual installation](../../docs/installation.md#manual-installation) or [manual update](../../docs/installation.md#manual-update) steps.
-
-**With your agent:** for a first installation, paste this into OpenCode in a mode that can make changes:
-
-> Install the latest stable Workflow release from https://github.com/geldmacher/workflow/releases/latest for OpenCode. Read the install-release skill and its linked installation instructions from the matching release tag, then perform the installation.
-
-The agent needs GitHub access and installation permissions; the selected release must contain `install-release`.
-
-**Update with your agent:** use the included skill:
-
-> @install-release Update Workflow to the latest stable release for OpenCode.
-
-`/install-release` sends the same request. Follow the reported activation steps and start a new OpenCode session. The [installation guide](../../docs/installation.md) covers each step and recovery.
+Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation).
 
 ## How skills are selected
 

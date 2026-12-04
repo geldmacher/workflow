@@ -46,7 +46,7 @@ Planning and execution check prerequisites and feedback relevant to the task. A 
 
 You can accept, revise, or decline the proposal. Declined or unanswered offers are not repeated for the same scope in later phases. The task handoff carries that decision. Optional improvements do not block the task, while missing necessary prerequisites still limit execution or the evidence supporting completion.
 
-`workflow-doctor` remains the task-level readiness check. `verification-work` owns concrete reusable verification instructions. An accepted setup proposal may include verifier creation or maintenance when it names the purpose, destination, coverage, and closing trial; that scope needs no second approval. A single verifier update can go straight to `verification-work`. Setup and maintenance concern the project; updating the Workflow plugin uses `install-release`.
+`workflow-doctor` remains the task-level readiness check. `verification-work` owns concrete reusable verification instructions. An accepted setup proposal may include verifier creation or maintenance when it names the purpose, destination, coverage, and closing trial; that scope needs no second approval. A single verifier update can go straight to `verification-work`. Setup and maintenance concern the project; plugin updates follow the [installation guide](installation.md).
 
 ## Choose setup playbooks
 
