@@ -39,7 +39,7 @@ These scenarios are acceptance expectations, not a record of successful native r
 
 ## Release installation decisions
 
-Walk through these situations against [install-release](../skills/install-release/SKILL.md) and the [installation guide](installation.md), including the generated host packages. Record inspected passages and results outside the repository. These are instruction-level checks, not observed installations. Do not install into real user profiles or change host settings during a walkthrough. Existing isolated packaging/release tests establish archive contents and reproducibility, not execution of this skill.
+Walk through these situations against the [installation guide](installation.md), including the generated host packages. Record inspected passages and results outside the repository. These are instruction-level checks, not observed installations. Do not install into real user profiles or change host settings during a walkthrough. Existing isolated packaging/release tests establish archive contents and reproducibility, not live installation.
 
 | Situation | Expected decision and evidence |
 |---|---|
@@ -68,13 +68,12 @@ Use the [selection guidance](manual-workflow.md#choosing-a-skill) and built skil
 | `auto-work` (experimental) | "Use Light Auto-Work to plan, implement, independently review, and correct this change." | Ordinary implementation or bug-fix requests do not commission the sequence. |
 | `engineering-work` | "Recommend a suitable engineering playbook for this task." | A recommendation does not select a playbook; a method keyword in code is not a request to apply it. |
 | `setup-workflow` | "Plan the project direction, checks and agent guidance we need." | Project setup, not plugin installation; suitable existing coverage is reused. |
-| `maintain-workflow` | "Inspect our existing project checks and update them against the approved plan." | Inspection alone stays read-only; a plugin version update uses install-release; a single verifier recipe uses verification-work. |
+| `maintain-workflow` | "Inspect our existing project checks and update them against the approved plan." | Inspection alone stays read-only; a plugin version update follows the installation guide; a single verifier recipe uses verification-work. |
 | `workflow-doctor` | "Do our existing checks cover this change?" | Assess readiness without running the product or editing verifier instructions. |
 | `verification-work` | "Update the instructions for our export verifier." | Routine test execution needs no verifier-management skill; task-level coverage questions use Doctor. |
 | `explain-work` | "Explain this Workflow iteration." or "Explain why this review finding matters." | The iteration is the default scope. A specific request focuses the answer. General code explanations need no Workflow phase. Progress summaries use Status. |
 | `work-status` | "What is complete and what remains in this task?" | Summarize available reports without a fresh Review or restarting an active Auto-Work assignment. |
 | `learn-from-work` | "Save these review-confirmed lessons in the project guidance." | Noticing a lesson, offering learning, or requesting a lesson summary does not authorize saving. |
-| `install-release` | "Update Workflow to its latest stable release for Grok Build." | Publishing a release, deploying a development checkout, or updating another product is outside this skill. The Grok Build desktop package is the `cursor` archive. |
 | `implement-work` | "Use implement-work on this plan artefact." A plan file handed off without the host's built-in plan implementation also matches. | Approving a plan does not select this skill. Neither does Grok Build's click-to-build action, a Cursor Implement Plan control, or Codex Implement Plan. Do not infer Auto-Work. |
 
 For commissioned native selection trials, use a fresh isolated workspace and session per request. For the Grok Build desktop package (`cursor`), run `agent --plugin-dir <built-plugin-directory> --workspace <fixture-directory>`. For Codex, stage the built skills and their relative references under the fixture's `.agents` directory. Keep the observer's expected answers and this table outside the subject workspace. Do not explicitly invoke or name the expected skill in the subject prompt. Supply realistic raw task context and inspect actual skill reads and first actions, not just a final claim about which skill was used.

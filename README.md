@@ -10,25 +10,9 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 - **Understand what you get.** See what changed, what was checked, and what still needs attention.
 - **Control the next step.** Request planning, implementation, review, and correction separately.
 
-## Install or update from a release
+## Install and update
 
-Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) for installation and updates. Choose manual installation or let your own agent handle it. No repository checkout, Node.js, or npm is needed.
-
-**Manually:** download the release archive for Grok Build, Codex, or OpenCode together with `SHA256SUMS` and `provenance.json`, verify the files, and follow the [manual installation steps](docs/installation.md#manual-installation). For Grok Build desktop, choose `geldmacher-workflow-cursor-<tag>.zip`. For updates, follow the [manual update steps](docs/installation.md#manual-update) to replace the complete package. Rollback is installing an older GitHub release.
-
-**With your agent:** for a first installation, paste this into Grok Build, Codex, or OpenCode in a mode that can make changes:
-
-> Install the latest stable Workflow release from https://github.com/geldmacher/workflow/releases/latest for my current host. Read the install-release skill and its linked installation instructions from the matching release tag, then perform the installation.
-
-Your agent needs GitHub access and permission to install the plugin. The selected release must contain `install-release`.
-
-**Update with your agent:** use the included `install-release` skill:
-
-- Grok Build (formerly Cursor): `/install-release Update Workflow to the latest stable release for Grok Build.`
-- Codex: `$install-release Update Workflow to the latest stable release for Codex.`
-- OpenCode: `@install-release Update Workflow to the latest stable release for OpenCode.`
-
-Follow the reported activation steps: reload Grok Build with Developer: Reload Window, or restart the desktop app; in Codex, restart the app and install or refresh Workflow in the Plugins Directory; in OpenCode, start a new session. See the [installation guide](docs/installation.md) for details and troubleshooting.
+Install and update this plugin from the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace). Select `geldmacher-workflow` and follow the steps for your host. For a manual installation or rollback, follow the [verified release ZIP instructions](docs/installation.md#manual-installation). Development checkouts use the separate developer deployment workflow.
 
 ## Start with the manual workflow
 

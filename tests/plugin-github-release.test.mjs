@@ -767,20 +767,8 @@ test("two production-target preparations from one clean release-cut snapshot are
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/docs/installation.md`));
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/skills/plan-work/SKILL.md`));
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/skills/review-work/SKILL.md`));
-      assert.equal(zipEntryText(archivePath, `${PLUGIN_NAME}/skills/install-release/SKILL.md`), readFileSync(join(item.repository, "skills/install-release/SKILL.md"), "utf8"));
-      assert.equal(entries.some((entry) => entry.name === `${PLUGIN_NAME}/commands/install-release.md`), host === "cursor" || host === "opencode");
-      if (host === "opencode") {
-        const command = zipEntryText(archivePath, `${PLUGIN_NAME}/commands/install-release.md`);
-        assert.match(command, /Load the `install-release` skill/);
-        assert.doesNotMatch(command, /opencode\/autoinvoke|opencode\/slash|disable-model-invocation/);
-      }
-      if (host === "cursor") {
-        const command = zipEntryText(archivePath, `${PLUGIN_NAME}/commands/install-release.md`);
-        const skill = readFileSync(join(item.repository, "skills/install-release/SKILL.md"), "utf8");
-        const metadata = text => parseDocument(text.split("---")[1]).toJSON();
-        assert.equal(metadata(command).description, metadata(skill).description);
-        assert.equal(command.split("---").slice(2).join("---"), readFileSync(join(item.repository, "commands/install-release.md"), "utf8").split("---").slice(2).join("---"));
-      }
+      assert.ok(entries.every(({ name }) => !name.includes("/skills/install-release/") && !name.endsWith("/commands/install-release.md")));
+      assert.ok(entries.every(({ name }) => !name.endsWith("/marketplace.json")));
       assert.equal(entries.filter((entry) => !entry.name.endsWith("/")).length, first.provenance.targets[host].file_count);
       assert.ok(entries.every((entry) => !/\.(?:[cm]?js|py|sh)$/.test(entry.name)));
       assert.ok(entries.every((entry) => !entry.name.startsWith(`${PLUGIN_NAME}/.agents/`)));

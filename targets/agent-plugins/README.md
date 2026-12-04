@@ -8,13 +8,9 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 - **Understand the result:** see what changed, checks performed, and open issues.
 - **Control the next step:** request planning, implementation, review, and correction separately.
 
-## Install or update
+## Install and update
 
-This portable package supplies skills for compatible coding agents. Loading and activating it depends on your client's plugin support; follow that client's package instructions.
-
-The included `install-release` skill installs Workflow releases for **Grok Build (formerly Cursor), Codex, or OpenCode**. It does not install this portable package into another client. For those supported hosts, the [release installation guide](../../docs/installation.md) covers manual installation and updates, prompts for your own agent, and activation. No repository checkout, Node.js, or npm is needed for those release installations.
-
-In Grok Build, use `/install-release` for updates; in Codex, use `$install-release`; in OpenCode, use `@install-release`. In another host, explicitly name Grok Build, Codex, or OpenCode before asking this skill to install anything.
+Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation).
 
 ## Start with the manual workflow
 

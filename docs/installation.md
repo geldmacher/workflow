@@ -1,58 +1,26 @@
-# Install and update Workflow from releases
+# Install and update Workflow
 
-Use the [latest stable GitHub Release](https://github.com/geldmacher/workflow/releases/latest) to install or update Workflow in Grok Build (formerly Cursor), Codex, or OpenCode. These paths use the same verified release packages. You do not need a repository checkout, Node.js, or npm.
+## Marketplace installation
 
-Here, **host** means the coding environment you use. Grok Build is the desktop app formerly called Cursor. Its archive uses the `cursor` key. See [Grok Build installation](#grok-build-formerly-cursor) for desktop paths. Installation targets support macOS, Linux, and Windows. The OpenCode package targets OpenCode 2.1.2 only (`@opencode/cli`). npm `opencode-ai` remains the OpenCode 1.x line and is not a supported host.
+Install and update Workflow from the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace). Select `geldmacher-workflow` and follow the instructions for your host. See the catalog for current OpenCode availability.
 
-| Task | Manually | With your own agent |
-|---|---|---|
-| First installation | [Download, verify, and install](#manual-installation) | [Copy the installation prompt](#first-installation-with-your-agent) |
-| Update | [Replace the package](#manual-update) | [Use the install-release skill](#update-with-your-agent) |
+## Before you start
+
+Use the package key `cursor` for Grok Build (formerly Cursor) desktop, `codex` for Codex, and `opencode` for OpenCode 2.1.2.
 
 ## Manual installation
 
-1. Open the [latest stable release](https://github.com/geldmacher/workflow/releases/latest) and keep its version and tag for all following steps.
-2. Under **Assets**, download `geldmacher-workflow-cursor-<tag>.zip` for Grok Build (host key `cursor`), `geldmacher-workflow-codex-<tag>.zip` for Codex, or `geldmacher-workflow-opencode-<tag>.zip` for OpenCode, plus `SHA256SUMS` and `provenance.json` from that same release. Use the host archive, not GitHub's automatically generated source-code archives.
-3. [Verify the download](#verify-the-download): check the archive and `provenance.json` against `SHA256SUMS`, confirm the release identity, and inspect the archive before extracting it into a temporary directory.
-4. Follow [safe placement](#compare-and-safely-replace) and the instructions for [Grok Build](#grok-build-formerly-cursor), [Codex](#codex), or [OpenCode](#opencode). Move the complete `geldmacher-workflow` directory to the documented plugin path, including its hidden files. For Codex, also register the source in your personal Marketplace as described there. For OpenCode, register the packaged `skills/` directory and install the slash commands as described there.
-5. Complete [Grok Build activation](#activate-in-grok-build-formerly-cursor) or [Codex activation](#activate-in-codex), then start a fresh task.
-
-The [technical reference](#technical-installation-reference) below supplies the checks, paths, and Codex Marketplace example for these steps.
+1. Select the [latest stable release](https://github.com/geldmacher/workflow/releases/latest) and retain that tag throughout. Download `geldmacher-workflow-<host>-<tag>.zip`, `SHA256SUMS`, and `provenance.json` from that release.
+2. Follow [verification](#verify-the-download) before extracting into a private temporary directory. Inspect the package structure as described below.
+3. Use the instructions for your host to place the complete package, including hidden files. Complete [activation](#finish-installation) and confirm the installed version.
 
 ## Manual update
 
-1. Download and verify the new stable release exactly as in [manual installation](#manual-installation).
-2. [Compare it with your existing installation](#compare-and-safely-replace). If the source files are identical, no replacement is needed. Resolve local edits, development versions, or a newer installed version before replacing anything.
-3. Prepare the complete new package on the destination filesystem. Follow the [safe replacement procedure](#compare-and-safely-replace); replace the whole directory instead of merging files. Do not keep a copy of the previous package.
-4. Complete the host's activation steps again. In Codex, refresh or reinstall through the Plugins Directory and verify the installed copy. The [Grok Build](#grok-build-formerly-cursor), [Codex](#codex), and [OpenCode](#opencode) sections describe rollback as installing an older GitHub release.
+Repeat the download and verification for the new stable tag. Compare the complete package with the installed copy. If identical, keep the current files. Before replacing a locally modified or newer copy, review the difference and decide which version to keep. Replace the whole package when approved, preserve unrelated settings, and repeat activation. Use an earlier verified release for rollback.
 
-## Install or update with your agent
+## Finish installation
 
-### First installation with your agent
-
-Open your host in a mode that can make changes and paste:
-
-> Install the latest stable Workflow release from https://github.com/geldmacher/workflow/releases/latest for my current host. Read the install-release skill and its linked installation instructions from the matching release tag, then perform the installation.
-
-Your agent finds one stable release, checks its download, and prepares the plugin for your current host. It reports the selected version, what changed, and any activation steps you still need to take. You do not need to install a separate skill first.
-
-The prompt needs a published release containing `install-release`. If the selected tag does not contain it, the agent must explain that limitation; use the [manual installation steps](#manual-installation).
-
-### Update with your agent
-
-Use the included `install-release` skill in a mode that can make changes. Copy the prompt for your host:
-
-- Grok Build (formerly Cursor): `/install-release Update Workflow to the latest stable release for Grok Build.`
-- Codex: `$install-release Update Workflow to the latest stable release for Codex.`
-- OpenCode: `@install-release Update Workflow to the latest stable release for OpenCode.` `/install-release` sends the same request.
-
-If the skill is unavailable in your current installation, use this prompt to read it from the selected release tag:
-
-> Update my existing Workflow installation to the latest stable release from https://github.com/geldmacher/workflow/releases/latest for my current host. Read the install-release skill and its linked installation instructions from the matching release tag, then perform the update.
-
-The agent compares the release with the existing installation and preserves unrelated settings. An identical source needs no replacement, but activation may still need attention. Rollback is installing an older GitHub release with the same verified procedure.
-
-If you have local edits, a development version, or a newer version, the agent reports the difference before replacing anything. You can ask for an explanation or inspection instead; that does not authorize installation.
+Start a fresh session after installing or updating and confirm that the skills resolve from the selected source.
 
 ## Activate in Grok Build (formerly Cursor)
 

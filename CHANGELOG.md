@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 8.0.0
+
+### Changed
+
+- Use the central Geldmacher Marketplace for installation and updates. Standardize the verified release ZIP instructions and keep developer deployments separate.
+
+### Removed
+
+- Remove the standalone marketplace and the previous release installer entry points.
+
 ## 7.16.0
 
 - Explain the whole Workflow iteration by default with `explain-work`, from the applicable plan through implementation, review, corrections, and the documented outcome. An explicitly requested decision, finding, step, or handoff focuses the explanation. Flag missing or conflicting records.
