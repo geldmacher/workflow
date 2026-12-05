@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When project guidance is set up or maintained, establish a test, lint, type, or other runnable check first when it can enforce a requirement. Keep concise guidance for what an agent still needs in order to act, and do not copy the check's details into guidance.
+
 ## 8.0.1
 
 ### Fixed
