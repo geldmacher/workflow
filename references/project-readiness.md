@@ -14,7 +14,7 @@ Planning and Review stay read-only. Carry the decision, its basis, destination a
 
 ## Assess useful feedback
 
-Trace the human goal and authoritative requirements to important user journeys and failures. Inspect tests, evals, check scripts, project-local CI, runtime prerequisites and guidance. Establish runnable checks and failure diagnosis. Agent instructions are not behavioral evidence; tests alone are not specifications. Resolve consequential acceptance choices.
+Trace the human goal and authoritative requirements to important user journeys and failures. Inspect tests, evals, check scripts, project-local CI, runtime prerequisites and guidance. Establish runnable checks and failure diagnosis. Agent instructions are not behavioral evidence; tests alone are not specifications. Where a requirement can be enforced by a test, lint, type or other runnable check, establish that check first. Keep concise guidance for what an agent still needs in order to act, even if a check also enforces it; do not copy the check's details into guidance. Resolve consequential acceptance choices.
 
 Reuse suitable commands, harnesses, data and locations. Propose evals where quality needs evaluation, with examples and criteria. Identify short implementation feedback and broader acceptance checks. Configuration does not prove runtime access.
 
