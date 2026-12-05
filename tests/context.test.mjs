@@ -106,7 +106,7 @@ test("discovery counts parsed descriptions per host entry and ignores skill body
     // Eight advertised characters add two estimated tokens per entry, regardless of rounding.
     writeFileSync(path, bodyOnly.replace(/^description:.*$/m, `description: ${JSON.stringify(description + "12345678")}`));
     const afterDescription = measureContext(item.root);
-    for (const [host, delta] of [["cursor", 4], ["codex", 2], ["agent-plugins", 2], ["opencode", 4]]) {
+    for (const [host, delta] of [["cursor", 2], ["codex", 2], ["agent-plugins", 2], ["opencode", 4]]) {
       assert.equal(afterDescription.targets[host].discovery.tokens - before.targets[host].discovery.tokens, delta);
     }
 

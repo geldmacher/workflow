@@ -68,9 +68,7 @@ export function validateTarget(root, host, version, sourceRoot = defaultRoot) {
     if (host === "cursor") {
       const expected = publicSkills.map((name) => `./skills/${name}/`).sort();
       if (!Array.isArray(manifest.skills) || [...manifest.skills].sort().join() !== expected.join()) failures.push("Cursor skill discovery differs from the public surface");
-      const commands = readdirSync(join(root, "commands")).sort();
-      if (commands.join() !== publicSkills.map((name) => `${name}.md`).sort().join()) failures.push("Cursor command inventory differs");
-      for (const command of commands) parseFrontmatter(join(root, "commands", command), failures);
+      if (manifest.commands !== undefined || existsSync(join(root, "commands"))) failures.push("Cursor target must expose skills without command aliases");
     }
     if (host === "opencode") {
       const commands = readdirSync(join(root, "commands")).sort();
@@ -107,9 +105,9 @@ export function validatePlugin(root = defaultRoot) {
       manifestAt(path, host, version, failures);
     }
     skillsAt(root, publicSkills, failures);
-    for (const name of publicSkills) parseFrontmatter(join(root, "commands", `${name}.md`), failures);
+    if (existsSync(join(root, "commands"))) failures.push("Cursor source must expose skills without command aliases");
     for (const name of ["src", "dist", "hooks", "mcp.json", "schemas/artifacts", "schemas/manual-workflow"]) if (existsSync(join(root, name))) failures.push(`obsolete source surface: ${name}`);
-    for (const dir of ["skills", "references", "commands", "docs", "targets"]) {
+    for (const dir of ["skills", "references", "docs", "targets"]) {
       for (const path of files(join(root, dir))) {
         if (lstatSync(path).isSymbolicLink()) failures.push(`source symlink: ${path}`);
         if (/\.md$/.test(path) && /yaml workflow-authority|Schema[- ]6|seal_artifacts|workflow_prepare|validate-artifact/.test(readFileSync(path, "utf8"))) failures.push(`obsolete Workflow instructions: ${path}`);

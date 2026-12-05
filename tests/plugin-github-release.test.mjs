@@ -88,10 +88,7 @@ function productionSnapshotFixture() {
   const installationPath = join(repository, "docs", "installation.md");
   writeFileSync(installationPath, `${readFileSync(installationPath, "utf8")}\n<!-- ${marker} -->\n`);
   const changelogPath = join(repository, "CHANGELOG.md");
-  const changelog = readFileSync(changelogPath, "utf8").replace(
-    /(^## Unreleased\s*$)[\s\S]*?(?=^##\s+)/m,
-    "$1\n\n",
-  );
+  const changelog = createReleaseCut(readFileSync(changelogPath, "utf8"), packageJson.version);
   releaseNotesFromChangelog(changelog, packageJson.version);
   writeFileSync(changelogPath, changelog);
   git(repository, "init", "--quiet", "-b", "main");

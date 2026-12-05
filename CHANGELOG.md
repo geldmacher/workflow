@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 8.0.1
+
+### Fixed
+
+- Show short Workflow skill names in Codex and list each skill once in the Grok Build slash menu.
+
 ## 8.0.0
 
 ### Changed

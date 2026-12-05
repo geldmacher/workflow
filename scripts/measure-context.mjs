@@ -22,7 +22,7 @@ const maintenance = "skills/verification-work/references/maintain.md";
 const auto = "skills/auto-work/references";
 
 function scenarios(root, host) {
-  const entry = (name, references = []) => [agreement, skill(name), ...references, ...(["cursor", "opencode"].includes(host) ? [`commands/${name}.md`] : [])];
+  const entry = (name, references = []) => [agreement, skill(name), ...references, ...(host === "opencode" ? [`commands/${name}.md`] : [])];
   const plan = entry("plan-work", [implementation]);
   const inspect = entry("verification-work", [verification]);
   const cases = {
@@ -110,7 +110,7 @@ export function measureContext(root = defaultRoot, budgets = JSON.parse(readFile
     const warnings = [];
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
       const packageRoot = built[host].path;
-      const discoveryDocuments = hostSkills(host).flatMap(name => [skill(name), ...(["cursor", "opencode"].includes(host) ? [`commands/${name}.md`] : [])]);
+      const discoveryDocuments = hostSkills(host).flatMap(name => [skill(name), ...(host === "opencode" ? [`commands/${name}.md`] : [])]);
       const discovery = discoveryDocuments.reduce((total, path) => {
         const metadata = parseFrontmatter(join(packageRoot, path));
         return total + estimate(`${metadata.name}: ${metadata.description}`);

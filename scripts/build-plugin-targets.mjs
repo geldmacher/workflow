@@ -93,7 +93,10 @@ export function packageEntries(root, host) {
     add(`skills/${name}/SKILL.md`, `skills/${name}/SKILL.md`, "skill");
     const references = `skills/${name}/references`;
     if (existsSync(join(root, references))) add(references, references, "copy", (path) => host === "opencode" || relative(join(root, references), path) !== "opencode.md");
-    if (host === "cursor") add(`commands/${name}.md`, `commands/${name}.md`, "command");
+    if (host === "codex") {
+      const metadata = `skills/${name}/agents/openai.yaml`;
+      add(`targets/codex/${metadata}`, metadata);
+    }
     if (host === "opencode") entries.push({ source: join(root, "skills", name, "SKILL.md"), target: `commands/${name}.md`, kind: "opencode-command" });
   }
   return entries.sort((a, b) => a.target.localeCompare(b.target));
@@ -110,15 +113,13 @@ function prepareHost(root, host) {
       const instruction = hostInstruction(host, entry.target.split(sep)[1]);
       if (instruction) content = `${content.trimEnd()}\n\n${instruction}\n`;
     }
-    if (entry.kind === "command" || entry.kind === "opencode-command") {
+    if (entry.kind === "opencode-command") {
       const name = entry.target.split(sep).at(-1).slice(0, -3);
       const source = readFileSync(join(root, "skills", name, "SKILL.md"), "utf8");
       const document = parseDocument(source.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "");
       const description = document.toJS()?.description;
       if (document.errors.length || typeof description !== "string") throw new Error(`invalid skill metadata: ${name}`);
-      content = entry.kind === "opencode-command"
-        ? openCodeCommand(name, description)
-        : content.replace(/^description:.*$/m, () => `description: ${JSON.stringify(description)}`);
+      content = openCodeCommand(name, description);
     }
     return { target: entry.target, content, mode: stat.mode & 0o777 };
   });
@@ -136,7 +137,7 @@ export function buildPluginTargets(outputRoot = join(defaultRoot, ".build", "plu
     catch (error) { if (error.code !== "ENOENT") throw error; }
   }
   if (existsSync(destination) && readdirSync(destination).some((name) => !Object.keys(manifestPaths).includes(name))) throw new Error("target output contains unrelated files");
-  for (const directory of ["skills", "commands", "references", "docs", "assets", "targets"]) files(join(projectRoot, directory));
+  for (const directory of ["skills", "references", "docs", "assets", "targets"]) files(join(projectRoot, directory));
   const version = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8")).version;
   for (const host of Object.keys(manifestPaths)) {
     const manifest = JSON.parse(readFileSync(sourceManifest(projectRoot, host), "utf8"));

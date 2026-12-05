@@ -17,7 +17,7 @@ test('project setup skills and shared guidance close over every package without 
       const root = built[host].path;
       for (const name of ['setup-workflow','maintain-workflow']) {
         assert.ok(existsSync(join(root, 'skills', name, 'SKILL.md')));
-        assert.equal(existsSync(join(root, 'commands', name + '.md')), host === 'cursor');
+        assert.equal(existsSync(join(root, 'commands', name + '.md')), false);
       }
       assert.deepEqual(validateTarget(root, host, built.version), []);
       const playbooks = ['behavior-tests','check-commands-ci','code-checks','evaluations','project-guidance','project-skills','subagent-roles','test-data-isolation','user-journeys'];

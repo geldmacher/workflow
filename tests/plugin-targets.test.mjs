@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symli
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import test from "node:test";
+import { parse } from "yaml";
 import { buildPluginTargets, contentDigest, defaultRoot, files, hostInstruction, hostSkills } from "../scripts/build-plugin-targets.mjs";
 import { parseFrontmatter, validatePlugin, validateTarget } from "../scripts/validate-plugin.mjs";
 import { checkMarkdownLinks } from "../scripts/check-markdown-links.mjs";
@@ -53,7 +54,7 @@ test("OpenCode keeps shared reference links and does not copy its host note into
     const built = buildPluginTargets(parent);
     for (const host of ["cursor", "codex", "agent-plugins"]) {
       assert.equal(existsSync(join(built[host].path, "skills/auto-work/references/opencode.md")), false);
-      assert.equal(existsSync(join(built[host].path, "commands")), host === "cursor");
+      assert.equal(existsSync(join(built[host].path, "commands")), false);
     }
     const skill = readFileSync(join(built.opencode.path, "skills/plan-work/SKILL.md"), "utf8");
     assert.match(skill, /\.\.\/\.\.\/references\/workflow\.md/);
@@ -94,7 +95,7 @@ test("phase handoffs name skills available in the receiving host package", () =>
         const prefix = host === "cursor" ? "/" : host === "codex" ? "$" : host === "opencode" ? "@" : "";
         assert.ok(hostInstruction(host, source).includes(`${prefix}${destination}`), `${host}: ${source} -> ${destination}`);
         assert.ok(existsSync(join(built[host].path, "skills", destination, "SKILL.md")));
-        if (host === "cursor" || host === "opencode") assert.ok(existsSync(join(built[host].path, "commands", `${destination}.md`)));
+        if (host === "opencode") assert.ok(existsSync(join(built[host].path, "commands", `${destination}.md`)));
       }
       if (host === "codex") {
         assert.match(hostInstruction(host, "implement-work"), /explicit invocation or a plan artefact handed off without that action/);
@@ -273,7 +274,7 @@ test("an external README symlink is rejected without replacing any host package"
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("invalid command metadata leaves every existing host package unchanged", () => {
+test("invalid skill metadata leaves every existing host package unchanged", () => {
   const parent = temp();
   try {
     const root = sourceFixture(parent);
@@ -286,7 +287,7 @@ test("invalid command metadata leaves every existing host package unchanged", ()
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("Cursor descriptions preserve literal replacement patterns and the command body", () => {
+test("OpenCode commands preserve literal characters from the skill description", () => {
   const parent = temp();
   try {
     const root = sourceFixture(parent);
@@ -294,11 +295,10 @@ test("Cursor descriptions preserve literal replacement patterns and the command 
     const description = 'Explain $&, $$, $`, $\' and $1: "literally".';
     writeFileSync(path, readFileSync(path, "utf8").replace(/^description:.*$/m, () => `description: ${JSON.stringify(description)}`));
     const built = buildPluginTargets(join(parent, "packages"), root);
-    const source = readFileSync(join(root, "commands/review-work.md"), "utf8");
-    const command = join(built.cursor.path, "commands/review-work.md");
+    const command = join(built.opencode.path, "commands/review-work.md");
     assert.equal(parseFrontmatter(command).description, description);
-    assert.equal(readFileSync(command, "utf8"), source.replace(/^description:.*$/m, () => `description: ${JSON.stringify(description)}`));
-    assert.deepEqual(validateTarget(built.cursor.path, "cursor", built.version, root), []);
+    assert.match(readFileSync(command, "utf8"), /Load the `review-work` skill/);
+    assert.deepEqual(validateTarget(built.opencode.path, "opencode", built.version, root), []);
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
@@ -338,23 +338,25 @@ test("target inventories reject extra and missing files and ship only the refere
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("Cursor command descriptions follow changed skill metadata while source aliases retain host hints", () => {
+test("Codex labels every public skill and Cursor exposes each skill without a command alias", () => {
   const parent = temp();
   try {
-    const root = sourceFixture(parent);
-    const skillPath = join(root, "skills/review-work/SKILL.md");
-    writeFileSync(skillPath, readFileSync(skillPath, "utf8").replace(/^description:.*$/m, 'description: "Review: changed discovery contract"'));
-    const built = buildPluginTargets(join(parent, "packages"), root);
-    const command = join(built.cursor.path, "commands/review-work.md");
-    assert.equal(parseFrontmatter(command).description, "Review: changed discovery contract");
-    for (const name of hostSkills("cursor")) {
-      const skill = parseFrontmatter(join(built.cursor.path, "skills", name, "SKILL.md"));
-      const alias = parseFrontmatter(join(built.cursor.path, "commands", `${name}.md`));
-      assert.equal(alias.name, skill.name);
-      assert.equal(alias.description, skill.description);
-    }
-    assert.ok(readFileSync(command, "utf8").includes("Use Grok Build or Cursor Ask Mode."));
-    assert.deepEqual(validateTarget(built.cursor.path, "cursor", built.version, root), []);
+    const built = buildPluginTargets(parent);
+    const displayNames = hostSkills("codex").map((name) => {
+      const metadata = `skills/${name}/agents/openai.yaml`;
+      assert.equal(existsSync(join(built.cursor.path, metadata)), false);
+      assert.equal(existsSync(join(built.opencode.path, metadata)), false);
+      const { interface: appearance } = parse(readFileSync(join(built.codex.path, metadata), "utf8"));
+      assert.match(appearance.display_name, /^[A-Z][A-Za-z ]+$/);
+      return appearance.display_name;
+    });
+    assert.equal(new Set(displayNames).size, displayNames.length);
+    assert.ok(displayNames.includes("Plan Work"));
+    const cursor = built.cursor.path;
+    assert.match(readFileSync(join(cursor, "skills/review-work/SKILL.md"), "utf8"), /Grok Build or Cursor Ask Mode/);
+    mkdirSync(join(cursor, "commands"));
+    writeFileSync(join(cursor, "commands/review-work.md"), "---\nname: review-work\ndescription: Review.\n---\n");
+    assert.ok(validateTarget(cursor, "cursor", built.version).some((message) => message.includes("without command aliases")));
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 

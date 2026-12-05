@@ -17,7 +17,7 @@ test("development CLIs execute through physical and aliased paths; imports stay 
   const alias = join(parent, "alias");
   try {
     mkdirSync(root);
-    for (const name of ["scripts", "schemas", "skills", "references", "commands", "docs", "targets", "assets", ".cursor-plugin", ".agents", "package.json"]) {
+    for (const name of ["scripts", "schemas", "skills", "references", "docs", "targets", "assets", ".cursor-plugin", ".agents", "package.json"]) {
       cpSync(join(defaultRoot, name), join(root, name), { recursive: true });
     }
     symlinkSync(join(defaultRoot, "node_modules"), join(root, "node_modules"));
