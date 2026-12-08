@@ -8,6 +8,24 @@ Install and update Workflow from the [Geldmacher Marketplace](https://github.com
 
 Use the package key `cursor` for Grok Build (formerly Cursor) desktop, `codex` for Codex, and `opencode` for OpenCode 2.1.2.
 
+
+## Install or update with the release skill
+
+Choose `install-release` in your host and ask it to install, update, or preview the stable Workflow release. The skill uses this plugin's verified GitHub release ZIP for one host. It works from an installed package or its source checkout, and it can run without a Marketplace installation.
+
+From the source checkout, use Node.js 22 or later and run these steps with the intended host (`cursor`, `codex`, or `opencode`). Set `release_dir` to a new directory before downloading. Preview and apply use the same verified files.
+
+```sh
+npm run install:release -- --host cursor --download-dir "$release_dir"
+npm run install:release -- --host cursor --release-dir "$release_dir" --dry-run
+# After checking Customize, set archive_sha256 to the hash shown by the preview.
+npm run install:release -- --host cursor --release-dir "$release_dir" --archive-sha256 "$archive_sha256" --confirm-local-source
+```
+
+Use `--confirm-local-source` only for Grok Build. Check Customize and disable an active Marketplace copy before applying. For Codex and OpenCode, use the same archive hash and omit that flag. If the files change, preview them again.
+
+For rollback, download the verified assets for the chosen older release as described below, preview that directory, and use `--replace-existing` only after approving the replacement. If switching installation sources, disable the old copy before activating the new one. Check the version and source in a fresh session.
+
 ## Manual installation
 
 1. Select the [latest stable release](https://github.com/geldmacher/workflow/releases/latest) and retain that tag throughout. Download `geldmacher-workflow-<host>-<tag>.zip`, `SHA256SUMS`, and `provenance.json` from that release.
@@ -78,7 +96,7 @@ Select exactly `geldmacher-workflow-<host>-<tag>.zip`, `SHA256SUMS`, and `proven
 On macOS or Linux, replace the example version and host when necessary, then verify exactly the two downloaded files that are covered by `SHA256SUMS`:
 
 ```sh
-archive="geldmacher-workflow-cursor-v8.1.0.zip"
+archive="geldmacher-workflow-cursor-v8.2.0.zip"
 
 verify_release_file() {
   file="$1"
@@ -100,7 +118,7 @@ verify_release_file "provenance.json" || exit 1
 On Windows PowerShell, the equivalent check selects the exact two entries before comparing their hashes:
 
 ```powershell
-$archive = "geldmacher-workflow-cursor-v8.1.0.zip"
+$archive = "geldmacher-workflow-cursor-v8.2.0.zip"
 $files = @($archive, "provenance.json")
 $checksumLines = Get-Content -LiteralPath .\SHA256SUMS
 

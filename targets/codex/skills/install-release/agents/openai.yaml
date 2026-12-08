@@ -1,0 +1,4 @@
+interface:
+  display_name: "Install Workflow Release"
+policy:
+  allow_implicit_invocation: false

@@ -79,12 +79,17 @@ export function validateTarget(root, host, version, sourceRoot = defaultRoot) {
         const skill = parseFrontmatter(skillPath, failures);
         const text = readFileSync(join(root, "commands", command), "utf8");
         if (skill.description && text !== openCodeCommand(name, skill.description)) failures.push(`${command}: OpenCode command must load the skill by id`);
-        if (/opencode\/autoinvoke|disable-model-invocation|opencode\/slash/.test(readFileSync(skillPath, "utf8"))) failures.push(`${name}: OpenCode skill must stay auto-invocable and must not use removed slash metadata`);
+        const releaseSkill = name === "install-release";
+        const explicit = skill["disable-model-invocation"] === true;
+        if (explicit !== releaseSkill || /opencode\/autoinvoke|opencode\/slash/.test(readFileSync(skillPath, "utf8"))) {
+          failures.push(`${name}: OpenCode invocation policy differs from the packaged skill contract`);
+        }
       }
       if (existsSync(join(root, "CLAUDE.md")) || existsSync(join(root, "skills", "CLAUDE.md"))) failures.push("OpenCode package must not add CLAUDE.md");
     }
     for (const path of files(root)) {
       const item = relative(root, path).split(sep).join("/");
+      if (/^skills\/install-release\/scripts\/(?:codex-install|install-release|opencode-config|plugin|release-archive|release-format)\.mjs$/.test(item)) continue;
       if (/\.(?:[cm]?js|py|sh)$/.test(item) || /^(?:dist|hooks|src|schemas|node_modules|scripts)\//.test(item) || /(?:^|\/)\.?mcp\.json$/.test(item)) failures.push(`unexpected runtime content: ${item}`);
       if (/\.md$/.test(item) && /yaml workflow-authority|Schema[- ]6|seal_artifacts|workflow_prepare|validate-artifact/.test(readFileSync(path, "utf8"))) failures.push(`obsolete Workflow instructions: ${item}`);
     }

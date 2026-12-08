@@ -20,7 +20,7 @@ function sourceFixture(parent) {
   return root;
 }
 
-test("all host packages are reproducible, closed, and valid without a runtime", () => {
+test("all host packages are reproducible, closed, and contain only the release installer runtime", () => {
   const parent = temp();
   try {
     assert.deepEqual(validatePlugin(), []);
@@ -31,7 +31,8 @@ test("all host packages are reproducible, closed, and valid without a runtime", 
       assert.deepEqual(validateTarget(first[host].path, host, first.version), []);
       assert.deepEqual(checkMarkdownLinks(first[host].path), []);
       const entries = files(first[host].path).map((path) => relative(first[host].path, path));
-      assert.ok(!entries.some((path) => /\.(?:[cm]?js|sh|py)$/.test(path)));
+      const scripts = entries.filter((path) => /\.(?:[cm]?js|sh|py)$/.test(path));
+      assert.ok(scripts.every((path) => /^skills[\\/]install-release[\\/]scripts[\\/][^\\/]+\.mjs$/.test(path)));
       assert.ok(!entries.some((path) => /^(?:dist|hooks|src|scripts|schemas)[\\/]/.test(path)));
       assert.equal(existsSync(join(first[host].path, "skills/implement-work")), true);
     }
@@ -77,7 +78,10 @@ test("every packaged skill preserves the shared content and only adds its host i
       for (const skill of hostSkills(host)) {
         const source = readFileSync(join(defaultRoot, "skills", skill, "SKILL.md"), "utf8");
         const suffix = hostInstruction(host, skill);
-        const expected = suffix ? `${source.trimEnd()}\n\n${suffix}\n` : source;
+        const projected = skill === "install-release" && (host === "cursor" || host === "opencode")
+          ? source.replace(/^---\n/, "---\ndisable-model-invocation: true\n")
+          : source;
+        const expected = suffix ? `${projected.trimEnd()}\n\n${suffix}\n` : projected;
         assert.equal(readFileSync(join(built[host].path, "skills", skill, "SKILL.md"), "utf8"), expected);
       }
     }

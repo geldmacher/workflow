@@ -764,10 +764,12 @@ test("two production-target preparations from one clean release-cut snapshot are
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/docs/installation.md`));
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/skills/plan-work/SKILL.md`));
       assert.ok(entries.some((entry) => entry.name === `${PLUGIN_NAME}/skills/review-work/SKILL.md`));
-      assert.ok(entries.every(({ name }) => !name.includes("/skills/install-release/") && !name.endsWith("/commands/install-release.md")));
+      assert.ok(entries.some(({ name }) => name.endsWith("/skills/install-release/SKILL.md")));
+      assert.ok(entries.some(({ name }) => name.endsWith("/skills/install-release/scripts/install-release.mjs")));
       assert.ok(entries.every(({ name }) => !name.endsWith("/marketplace.json")));
       assert.equal(entries.filter((entry) => !entry.name.endsWith("/")).length, first.provenance.targets[host].file_count);
-      assert.ok(entries.every((entry) => !/\.(?:[cm]?js|py|sh)$/.test(entry.name)));
+      assert.ok(entries.filter((entry) => /\.(?:[cm]?js|py|sh)$/.test(entry.name))
+        .every((entry) => /\/skills\/install-release\/scripts\/[^/]+\.mjs$/.test(entry.name)));
       assert.ok(entries.every((entry) => !entry.name.startsWith(`${PLUGIN_NAME}/.agents/`)));
       assert.ok(entries.every((entry) => !entry.name.startsWith(`${PLUGIN_NAME}/.cursor/`)));
       assert.match(zipEntryText(archivePath, `${PLUGIN_NAME}/docs/installation.md`), new RegExp(item.marker));

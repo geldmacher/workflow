@@ -1,6 +1,6 @@
 {
   "name": "@geldmacher/workflow-plugin-development",
-  "version": "8.1.0",
+  "version": "8.2.0",
   "private": true,
   "description": "Development and packaging for Workflow skills.",
   "engines": {
@@ -18,7 +18,8 @@
     "deploy:local": "node scripts/local-plugin-deploy.mjs deploy",
     "deploy:uninstall": "node scripts/local-plugin-deploy.mjs uninstall --opencode-only",
     "release:plugin": "node scripts/plugin-github-release.mjs",
-    "release-check": "npm run validate && npm run check:targets && npm test && npm run context-budget && npm run link-check"
+    "release-check": "npm run validate && npm run check:targets && npm test && npm run context-budget && npm run link-check",
+    "install:release": "node skills/install-release/scripts/install-release.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1",

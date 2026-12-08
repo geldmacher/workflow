@@ -18,7 +18,7 @@ test("Cursor-only deploy prints the Grok Build reload hint", () => {
   const parent = mkdtempSync(join(tmpdir(), "workflow-reload-test-"));
   const repository = join(parent, "repository");
   try {
-    const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: repositoryRoot, encoding: "utf8" });
+    const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: repositoryRoot, encoding: "utf8" });
     for (const path of tracked.split("\0").filter(Boolean)) {
       const destination = join(repository, path);
       mkdirSync(dirname(destination), { recursive: true });
@@ -61,7 +61,7 @@ for (const hashingTool of ["sha256sum", "shasum"]) {
       const perl = executable("perl");
       if (perl) symlinkSync(perl, join(bin, "perl"));
       const guide = readFileSync(new URL("../docs/installation.md", import.meta.url), "utf8");
-      const snippet = guide.match(/```sh\n([\s\S]*?)\n```/)?.[1];
+      const snippet = [...guide.matchAll(/```sh\n([\s\S]*?)\n```/g)].find((match) => /^archive="/m.test(match[1]))?.[1];
       assert.ok(snippet, "the documented shell example must exist");
       const archive = snippet.match(/^archive="([^"]+)"/m)?.[1];
       assert.ok(archive, "use the archive name from the documented example");

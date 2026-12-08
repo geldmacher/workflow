@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { test } from "node:test";
+import * as builder from "../scripts/build-plugin-targets.mjs";
+import { inspectReleaseTarget } from "../scripts/plugin-github-release.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const plugin = json(join(root, ".cursor-plugin", "plugin.json")).name;
+const slug = plugin.slice("geldmacher-".length);
+const skill = slug === "workflow" ? "install-release" : `${slug}-install-release`;
+const modulePath = (name) => pathToFileURL(join(root, "skills", skill, "scripts", name + ".mjs")).href;
+const { assetName, buildSchema1Artifact, canonicalJson, receiptForProvenance, RELEASE_HOSTS, sha256 } =
+  await import(modulePath("release-format"));
+const { releaseManifestPath } = await import(modulePath("release-archive"));
+
+function git(...args) {
+  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+}
+
+function fixtureRelease(rootDir, built, version) {
+  const directory = join(rootDir, version);
+  mkdirSync(directory);
+  const targets = {};
+  const note = `Release ${version}\n`;
+  for (const host of RELEASE_HOSTS) {
+    const source = join(directory, host, plugin);
+    cpSync(built[host].path, source, { recursive: true });
+    const manifest = join(source, releaseManifestPath(host));
+    writeFileSync(manifest, canonicalJson({ ...json(manifest), version }));
+    const gitDir = join(directory, `${host}.git`);
+    git("init", "--bare", "--quiet", gitDir);
+    git(`--git-dir=${gitDir}`, `--work-tree=${source}`, "-c", "core.autocrlf=false", "add", "--all", "--force");
+    const tree = git(`--git-dir=${gitDir}`, "write-tree");
+    const archive = assetName(host, version);
+    git(`--git-dir=${gitDir}`, "archive", "--format=zip", `--prefix=${plugin}/`, `--output=${join(directory, archive)}`, tree);
+    targets[host] = {
+      archive, root_directory: plugin, archive_sha256: sha256(readFileSync(join(directory, archive))),
+      ...inspectReleaseTarget(source, host, version),
+    };
+    rmSync(gitDir, { recursive: true, force: true });
+  }
+  const names = [...RELEASE_HOSTS.map((host) => targets[host].archive), "RELEASE_NOTES.md", "provenance.json", "SHA256SUMS"];
+  const provenance = {
+    schema: 2, kind: "github-release-provenance", plugin, repository: `geldmacher/${slug}`, version, tag: `v${version}`,
+    source: { clean: true, commit_sha: "a".repeat(40), tree_sha: "b".repeat(40) }, targets,
+    release_gate: { command: "npm run release-check", result: "passed" },
+    release_notes_sha256: sha256(note), published_assets: names,
+  };
+  let releaseNotes = note;
+  const checksummed = names.filter((name) => name !== "SHA256SUMS");
+  if (slug === "efficiency") {
+    const schema1 = buildSchema1Artifact(provenance, note);
+    writeFileSync(join(directory, "provenance.schema1.json"), schema1.bytes);
+    checksummed.push("provenance.schema1.json");
+    releaseNotes = schema1.notes;
+    provenance.release_notes_sha256 = sha256(releaseNotes);
+  }
+  if (slug === "design") {
+    // Design already has published archives with these two assets ordered differently.
+    provenance.published_assets = [...names.slice(0, -2), "SHA256SUMS", "provenance.json"];
+  }
+  provenance.receipt_sha256 = receiptForProvenance(provenance);
+  writeFileSync(join(directory, "RELEASE_NOTES.md"), releaseNotes);
+  writeFileSync(join(directory, "provenance.json"), canonicalJson(provenance));
+  writeFileSync(join(directory, "SHA256SUMS"), checksummed.map((name) =>
+    `${sha256(readFileSync(join(directory, name)))}  ${name}\n`).join(""));
+  return directory;
+}
+
+function codexDriver(home) {
+  const file = join(home, "codex-fixture.mjs");
+  writeFileSync(file, `
+import assert from "node:assert/strict";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+const home = dirname(fileURLToPath(import.meta.url));
+assert.equal(process.env.CODEX_HOME, join(home, ".codex"));
+const plugin = ${JSON.stringify(plugin)};
+const state = join(home, "installed.json");
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+if (process.argv[3] === "list") {
+  console.log(JSON.stringify({ installed: existsSync(state) ? read(state) : [] }));
+} else {
+  const catalog = read(join(home, ".agents", "plugins", "marketplace.json"));
+  if (process.argv[3] === "marketplace") {
+    console.log(JSON.stringify({ marketplaces: [{ name: catalog.name, root: home }] }));
+  } else {
+    assert.equal(process.argv[3], "add");
+    assert.equal(process.argv[4], plugin + "@" + catalog.name);
+    const source = join(home, ".codex", "plugins", plugin);
+    const version = read(join(source, ".codex-plugin", "plugin.json")).version;
+    const cache = join(home, ".codex", "plugins", "cache", catalog.name, plugin, version);
+    mkdirSync(dirname(cache), { recursive: true });
+    rmSync(cache, { force: true, recursive: true });
+    cpSync(source, cache, { recursive: true });
+    writeFileSync(state, JSON.stringify([{ name: plugin, pluginId: plugin + "@" + catalog.name,
+      version, enabled: true, source: { source: "local", path: source } }]));
+    console.log("{}");
+  }
+}
+`);
+  return file;
+}
+
+function cli(script, cwd, args) {
+  const env = { ...process.env };
+  delete env.XDG_CONFIG_HOME;
+  delete env.OPENCODE_CONFIG_DIR;
+  const result = spawnSync(process.execPath, [script, ...args], { cwd, env, encoding: "utf8", timeout: 60000 });
+  assert.ifError(result.error);
+  return result;
+}
+
+test("packaged release installer supports preview, install, update and rollback on all release hosts", async (t) => {
+  const temporary = mkdtempSync(join(tmpdir(), "geldmacher-release-install-test-"));
+  const buildWorkspace = builder.createTargetBuildWorkspace?.();
+  t.after(() => {
+    if (buildWorkspace) builder.removeTargetBuildWorkspace(buildWorkspace);
+    rmSync(temporary, { force: true, recursive: true });
+  });
+  const built = builder.buildPluginTargets(buildWorkspace?.targets ?? join(temporary, "targets"));
+  const original = fixtureRelease(temporary, built, "90.1.0");
+  const next = fixtureRelease(temporary, built, "90.2.0");
+
+  for (const host of RELEASE_HOSTS) {
+    await t.test(host, () => {
+      const home = join(temporary, `home-${host}`);
+      mkdirSync(home);
+      const hostArgs = ["--host", host, "--home", home];
+      let sharedConfig;
+      if (host === "codex") hostArgs.push("--codex-bin", codexDriver(home));
+      if (host === "opencode") {
+        sharedConfig = join(home, ".config", "opencode", "opencode.json");
+        mkdirSync(dirname(sharedConfig), { recursive: true });
+        writeFileSync(sharedConfig, '{"skills":["/separate/skills"],"theme":"unrelated"}\n');
+      }
+      const firstScript = join(original, host, plugin, "skills", skill, "scripts", "install-release.mjs");
+      const run = (script, directory, ...flags) => {
+        const result = cli(script, temporary, [...hostArgs, "--release-dir", directory, ...flags]);
+        assert.equal(result.status, 0, result.stderr);
+        return JSON.parse(result.stdout);
+      };
+
+      if (sharedConfig) {
+        const originalConfig = readFileSync(sharedConfig);
+        const marketplace = `github:geldmacher/marketplace#main::path:opencode/${plugin}`;
+        writeFileSync(sharedConfig, canonicalJson({ ...json(sharedConfig), plugins: [marketplace] }));
+        const conflict = cli(firstScript, temporary, [...hostArgs, "--release-dir", original, "--dry-run"]);
+        assert.notEqual(conflict.status, 0);
+        assert.match(conflict.stderr, /registered from the Geldmacher Marketplace/);
+        writeFileSync(sharedConfig, originalConfig);
+      }
+
+      const preview = run(firstScript, original, "--dry-run");
+      assert.equal(preview.status, "preview");
+      assert.equal(existsSync(preview.destination), false);
+      if (sharedConfig) assert.equal(readFileSync(sharedConfig, "utf8"), '{"skills":["/separate/skills"],"theme":"unrelated"}\n');
+
+      assert.match(preview.archive_sha256, /^[0-9a-f]{64}$/);
+      assert.equal(preview.local_source_confirmation_required, host === "cursor");
+      const sourceConfirmation = host === "cursor" ? ["--confirm-local-source"] : [];
+      const withoutHash = cli(firstScript, temporary, [...hostArgs, "--release-dir", original, ...sourceConfirmation]);
+      assert.notEqual(withoutHash.status, 0);
+      assert.match(withoutHash.stderr, /requires --archive-sha256/);
+      assert.equal(existsSync(preview.destination), false);
+      if (host === "cursor") {
+        const withoutSource = cli(firstScript, temporary, [
+          ...hostArgs, "--release-dir", original, "--archive-sha256", preview.archive_sha256,
+        ]);
+        assert.notEqual(withoutSource.status, 0);
+        assert.match(withoutSource.stderr, /Disable any active Marketplace copy/);
+        assert.equal(existsSync(preview.destination), false);
+        assert.equal(existsSync(dirname(preview.destination)), false);
+      }
+      const applyFlags = (archiveHash) => ["--archive-sha256", archiveHash, ...sourceConfirmation];
+      const installed = run(firstScript, original, ...applyFlags(preview.archive_sha256));
+      assert.equal(installed.status, "installed");
+      assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+      if (host === "codex") assert.equal(installed.native_installation, "verified");
+      if (sharedConfig) {
+        assert.equal(json(sharedConfig).theme, "unrelated");
+        assert.ok(json(sharedConfig).skills.includes("/separate/skills"));
+      }
+
+      const installedScript = join(installed.destination, "skills", skill, "scripts", "install-release.mjs");
+      const nextPreview = run(installedScript, next, "--dry-run");
+      const nextZip = join(next, assetName(host, "90.2.0"));
+      const valid = readFileSync(nextZip);
+      const invalid = Buffer.from(valid);
+      invalid[0] ^= 1;
+      writeFileSync(nextZip, invalid);
+      try {
+        const rejected = cli(installedScript, temporary, [
+          ...hostArgs, "--release-dir", next, ...applyFlags(nextPreview.archive_sha256),
+        ]);
+        assert.notEqual(rejected.status, 0);
+        assert.match(rejected.stderr, /SHA-256 mismatch/);
+        assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+      } finally {
+        writeFileSync(nextZip, valid);
+      }
+
+      if (host === "cursor") {
+        const manifestPath = join(installed.destination, releaseManifestPath(host));
+        const installedManifest = readFileSync(manifestPath);
+        try {
+          writeFileSync(manifestPath, canonicalJson({ ...json(manifestPath), version: "90.1.0+local.cursor.fixture" }));
+          assert.match(run(installedScript, next, "--dry-run").replacement_requires_approval, /local build/);
+          const rejected = cli(installedScript, temporary, [
+          ...hostArgs, "--release-dir", next, ...applyFlags(nextPreview.archive_sha256),
+        ]);
+          assert.notEqual(rejected.status, 0);
+          assert.equal(json(manifestPath).version, "90.1.0+local.cursor.fixture");
+        } finally {
+          writeFileSync(manifestPath, installedManifest);
+        }
+      }
+
+      if (host === "cursor") {
+        const retained = join(temporary, "retained-preview");
+        renameSync(next, retained);
+        renameSync(original, next);
+        try {
+          const rejected = cli(installedScript, temporary, [
+            ...hostArgs, "--release-dir", next, ...applyFlags(nextPreview.archive_sha256),
+          ]);
+          assert.notEqual(rejected.status, 0);
+          assert.match(rejected.stderr, /Selected archive differs from the preview/);
+          assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+        } finally {
+          renameSync(next, original);
+          renameSync(retained, next);
+        }
+      }
+
+      const updated = run(installedScript, next, ...applyFlags(nextPreview.archive_sha256));
+      assert.equal(updated.version, "90.2.0");
+      assert.equal(updated.previous_version, "90.1.0");
+      assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.2.0");
+      assert.equal(run(installedScript, next, ...applyFlags(nextPreview.archive_sha256)).no_op, true);
+      const rollback = run(installedScript, original, "--dry-run");
+      assert.match(rollback.replacement_requires_approval, /newer/);
+      assert.equal(run(installedScript, original, ...applyFlags(rollback.archive_sha256), "--replace-existing").version, "90.1.0");
+      assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+
+      if ((slug === "efficiency" || slug === "security") && host !== "opencode") {
+        const legacy = join(installed.destination, "skills", "install-new-release-from-repo", "scripts", "install-release.mjs");
+        assert.equal(existsSync(join(installed.destination, "skills", "install-new-release-from-repo", "SKILL.md")), false);
+        assert.equal(run(legacy, next, "--dry-run").version, "90.2.0");
+      }
+    });
+  }
+
+  if (slug === "design") {
+    const legacy = join(root, "scripts", "install-release-from-repo.mjs");
+    const home = join(temporary, "legacy-design");
+    mkdirSync(home);
+    const result = cli(legacy, temporary, ["--cursor-only", "--home", home, "--release-dir", next, "--dry-run"]);
+    assert.equal(result.status, 0, result.stderr);
+    const preview = JSON.parse(result.stdout);
+    assert.equal(preview.host, "cursor");
+    assert.equal(preview.version, "90.2.0");
+    assert.equal(existsSync(preview.destination), false);
+  }
+});
+
+test("a failed OpenCode command write restores prior shared configuration from memory", async (t) => {
+  const { applyOpenCodeChanges, openCodeCommand, planOpenCodeChanges, rollbackOpenCodeChanges } =
+    await import(modulePath("opencode-config"));
+  const home = mkdtempSync(join(tmpdir(), "geldmacher-release-opencode-failure-"));
+  t.after(() => rmSync(home, { force: true, recursive: true }));
+  const config = join(home, ".config", "opencode", "opencode.json");
+  mkdirSync(dirname(config), { recursive: true });
+  const unrelated = '{"skills":["/external/skills"],"theme":"unrelated"}\n';
+  writeFileSync(config, unrelated);
+  const plan = planOpenCodeChanges({
+    home, plugin, env: {},
+    commandSources: [{ name: `${skill}.md`, text: openCodeCommand(skill, "Installer fixture") }],
+  });
+
+  const concurrentFile = plan.commands.files[0].destination;
+  const applied = {};
+  assert.throws(() => applyOpenCodeChanges(plan, applied, {
+    afterConfig() {
+      mkdirSync(dirname(concurrentFile), { recursive: true });
+      writeFileSync(concurrentFile, "Independent concurrent edit");
+    },
+  }), /changed/);
+  assert.notEqual(readFileSync(config, "utf8"), unrelated);
+  rollbackOpenCodeChanges(applied, { home, plugin });
+  assert.equal(readFileSync(config, "utf8"), unrelated);
+  assert.equal(readFileSync(concurrentFile, "utf8"), "Independent concurrent edit");
+});
