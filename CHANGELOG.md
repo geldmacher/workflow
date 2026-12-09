@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check GitHub release readiness from repository metadata. A token with push, maintain, or admin access is accepted directly. An App installation token whose permission flags are all false is accepted only when a dry-run receive-pack probe is allowed. Credentials without write access stop before publication.
+
 ## 8.2.1
 
 ### Upgrading from older installs
