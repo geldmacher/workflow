@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 8.2.1
+
 ### Upgrading from older installs
 
 The Marketplace is the default source for Grok Build, Codex, and OpenCode. Older local copies and release installs are not removed automatically. Remove only this plugin's folders.
