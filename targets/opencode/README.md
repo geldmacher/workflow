@@ -12,7 +12,7 @@ This package targets [OpenCode 2.1.2](https://opencode.ai/changelog) only (`npm`
 
 ## Install and update
 
-Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation).
+Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation). Older local copies and release installs are not removed automatically; see [Upgrading from older installs](../../docs/installation.md#upgrading-from-older-installs).
 
 ## How skills are selected
 

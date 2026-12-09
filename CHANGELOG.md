@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Upgrading from older installs (Grok Build, Codex, OpenCode). The Marketplace is the default source. Older local copies and release installs are not removed automatically.
+- Grok Build: Check Customize and keep only the Marketplace copy active. Remove any copy under `~/.cursor/plugins/local/geldmacher-workflow`. If only `.geldmacher-workflow.release` is left there, delete that folder before you use the release installer, because otherwise the installer stops with "interrupted state".
+- Codex: Run `codex plugin list`. If the same plugin also shows up as a personal entry, remove that entry. Optionally delete the old `~/.codex/plugins/geldmacher-workflow` folder.
+- OpenCode: Run `opencode plugin update 'github:geldmacher/marketplace#main::path:opencode/geldmacher-workflow'`, then `opencode plugin list`. In `opencode.json`, `skills` should not list `~/.config/opencode/geldmacher-workflow/skills` or an absolute path to that directory. Remove the old `~/.config/opencode/commands/install-release.md`.
+- Then start a fresh session and check the source and version.
+
 ## 8.2.0
 
 - Bind GitHub release installs to the previewed archive and require a Grok Build source check before applying. Preview rejects unsupported provenance without running the downloaded installer.
