@@ -724,15 +724,58 @@ function localTagCommit(root, runner, tag) {
   return commit;
 }
 
-function assertGitHubReady(root, runner) {
-  const auth = ghResult(runner, ["auth", "status", "--hostname", "github.com"], root);
-  const api = ghResult(runner, ["api", "user", "--hostname", "github.com", "--silent"], root);
-  const apiMessage = `${api.stderr}\n${api.stdout}`.trim();
+const releaseReadinessProbeRef = "refs/heads/dg-release-readiness-probe";
+
+export function redactGitHubSecrets(value) {
+  return String(value ?? "")
+    .replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/\s@]+@/g, "https://")
+    .replace(/\b(?:gh[opsu]_|github_pat_)[A-Za-z0-9_]+/g, "[REDACTED]")
+    .replace(/x-access-token:[^\s]+/gi, "x-access-token:[REDACTED]");
+}
+
+function repositoryPermissionsAllowRelease(permissions) {
+  return Boolean(permissions)
+    && typeof permissions === "object"
+    && !Array.isArray(permissions)
+    && (permissions.push === true || permissions.maintain === true || permissions.admin === true);
+}
+
+function gitHubWriteDenied(message) {
+  return /403|denied|not allowed|authentication|authorization|could not read from remote|terminal prompts disabled/i.test(message);
+}
+
+export function assertGitHubReady(root, runner = defaultRunner) {
+  const resolvedRoot = resolve(root);
+  const auth = ghResult(runner, ["auth", "status", "--hostname", "github.com"], resolvedRoot);
+  const repository = normalizeRepository(git(resolvedRoot, ["remote", "get-url", "origin"], runner));
+  const api = ghResult(runner, ["api", `repos/${repository}`, "--hostname", "github.com"], resolvedRoot);
+  const apiMessage = redactGitHubSecrets(`${api.stderr}\n${api.stdout}`.trim());
   if (api.status !== 0 && /connect|network|resolve|timed? out|unreachable/i.test(apiMessage)) {
     throw new Error(`GitHub is unreachable from this release environment: ${apiMessage}`);
   }
-  if (auth.status !== 0) throw new Error(`GitHub authentication failed: ${(auth.stderr || auth.stdout).trim()}`);
+  if (auth.status !== 0) {
+    throw new Error(`GitHub authentication failed: ${redactGitHubSecrets((auth.stderr || auth.stdout).trim())}`);
+  }
   if (api.status !== 0) throw new Error(`GitHub API access failed: ${apiMessage}`);
+  let body;
+  try {
+    body = JSON.parse(api.stdout);
+  } catch (error) {
+    throw new Error(`GitHub repository metadata for ${repository} is not valid JSON: ${error.message}`);
+  }
+  if (repositoryPermissionsAllowRelease(body.permissions)) return { repository, write: "permissions" };
+  const probe = runner("git", [
+    "push", "--dry-run", "--porcelain", "origin", `HEAD:${releaseReadinessProbeRef}`,
+  ], {
+    cwd: resolvedRoot,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  });
+  if (probe.status === 0) return { repository, write: "receive-pack" };
+  const detail = redactGitHubSecrets(`${probe.stderr}\n${probe.stdout}`.trim());
+  if (gitHubWriteDenied(detail)) {
+    throw new Error(`GitHub credentials lack write access to ${repository}; releases need contents:write`);
+  }
+  throw new Error(`GitHub write probe failed: ${detail || `exit ${probe.status ?? 1}`}`);
 }
 
 function assertCommitIdentity(root, runner) {

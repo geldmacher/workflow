@@ -22,6 +22,7 @@ import { buildPluginTargets } from "../scripts/build-plugin-targets.mjs";
 import {
   PLUGIN_NAME,
   canonicalJson,
+  assertGitHubReady,
   completeRelease,
   createReleaseCut,
   defaultRunner,
@@ -284,7 +285,14 @@ function completeReleaseRunner(item, {
       ? { status: 0, stdout: "authenticated\n", stderr: "" }
       : { status: 1, stdout: "", stderr: "authentication failed" };
     if (args[0] === "api") return apiReachable
-      ? { status: 0, stdout: "", stderr: "" }
+      ? {
+        status: 0,
+        stdout: `${JSON.stringify({
+          full_name: "geldmacher/workflow",
+          permissions: { admin: false, maintain: false, push: true, triage: false, pull: true },
+        })}\n`,
+        stderr: "",
+      }
       : { status: 1, stdout: "", stderr: "error connecting to api.github.com" };
     if (args[0] === "release" && args[1] === "view") return releaseView
       ? { status: 0, stdout: JSON.stringify(releaseView), stderr: "" }
@@ -522,6 +530,101 @@ test("complete release rejects branch, authentication, and remote-baseline confl
     } finally {
       rmSync(item.fixtureRoot, { recursive: true, force: true });
     }
+  }
+});
+
+function readinessRunner(repository, {
+  authenticated = true,
+  permissions = { admin: false, maintain: false, push: true, triage: false, pull: true },
+  includePermissions = true,
+  probeStatus = 0,
+  probeStderr = "",
+} = {}) {
+  const calls = [];
+  const runner = (command, args, options = {}) => {
+    calls.push([command, [...args], options.env?.GIT_TERMINAL_PROMPT ?? null]);
+    if (command === "git" && args[0] === "remote") return defaultRunner(command, args, { ...options, cwd: options.cwd ?? repository });
+    if (command === "git" && args[0] === "push") return { status: probeStatus, stdout: "", stderr: probeStderr };
+    if (command === "gh" && args[0] === "auth") {
+      return authenticated
+        ? { status: 0, stdout: "authenticated\n", stderr: "" }
+        : { status: 1, stdout: "", stderr: "authentication failed" };
+    }
+    if (command === "gh" && args[0] === "api") {
+      const body = { full_name: "geldmacher/workflow" };
+      if (includePermissions) body.permissions = permissions;
+      return { status: 0, stdout: `${JSON.stringify(body)}\n`, stderr: "" };
+    }
+    throw new Error(`unexpected readiness command: ${command} ${args.join(" ")}`);
+  };
+  return { calls, runner };
+}
+
+test("release readiness accepts repository push permission without a receive-pack probe", () => {
+  const item = repositoryFixture();
+  try {
+    const stub = readinessRunner(item.repository);
+    const result = assertGitHubReady(item.repository, stub.runner);
+    assert.deepEqual(result, { repository: "geldmacher/workflow", write: "permissions" });
+    const api = stub.calls.find(([, args]) => args[0] === "api");
+    assert.deepEqual(api[1], ["api", "repos/geldmacher/workflow", "--hostname", "github.com"]);
+    assert.equal(stub.calls.some(([, args]) => args[0] === "user" || args.includes("user")), false);
+    assert.equal(stub.calls.some(([, args]) => args[0] === "push"), false);
+  } finally {
+    rmSync(item.fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test("release readiness accepts an App token when permission flags are false and the receive-pack probe is allowed", () => {
+  const item = repositoryFixture();
+  try {
+    const stub = readinessRunner(item.repository, {
+      permissions: { admin: false, maintain: false, push: false, triage: false, pull: false },
+    });
+    const result = assertGitHubReady(item.repository, stub.runner);
+    assert.deepEqual(result, { repository: "geldmacher/workflow", write: "receive-pack" });
+    const probe = stub.calls.find(([, args]) => args[0] === "push");
+    assert.deepEqual(probe[1], [
+      "push", "--dry-run", "--porcelain", "origin", "HEAD:refs/heads/dg-release-readiness-probe",
+    ]);
+    assert.equal(probe[2], "0");
+  } finally {
+    rmSync(item.fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test("release readiness rejects a token whose permission flags are false when the receive-pack probe is denied", () => {
+  const item = repositoryFixture();
+  try {
+    const secret = `${"ghp_"}${"abcdefghijklmnopqrstuvwxyz123456"}`;
+    const stub = readinessRunner(item.repository, {
+      permissions: { admin: false, maintain: false, push: false, triage: false, pull: false },
+      probeStatus: 1,
+      probeStderr: `remote: Permission to geldmacher/workflow.git denied to cursor[bot].\nfatal: unable to access 'https://x-access-token:${secret}@github.com/geldmacher/workflow/': The requested URL returned error: 403\n`,
+    });
+    assert.throws(
+      () => assertGitHubReady(item.repository, stub.runner),
+      (error) => {
+        assert.equal(error.message, "GitHub credentials lack write access to geldmacher/workflow; releases need contents:write");
+        assert.equal(error.message.includes(secret), false);
+        assert.equal(error.message.includes("x-access-token"), false);
+        assert.equal(error.message.includes("https://"), false);
+        return true;
+      },
+    );
+  } finally {
+    rmSync(item.fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test("release readiness rejects missing authentication before probing write access", () => {
+  const item = repositoryFixture();
+  try {
+    const stub = readinessRunner(item.repository, { authenticated: false });
+    assert.throws(() => assertGitHubReady(item.repository, stub.runner), /GitHub authentication failed: authentication failed/);
+    assert.equal(stub.calls.some(([, args]) => args[0] === "push"), false);
+  } finally {
+    rmSync(item.fixtureRoot, { recursive: true, force: true });
   }
 });
 
