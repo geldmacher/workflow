@@ -10,7 +10,7 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 
 ## Install and update
 
-Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation). Older local copies and release installs are not removed automatically; see [Upgrading from older installs](../../docs/installation.md#upgrading-from-older-installs).
+Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation). Older local copies and release installs are not removed automatically. [Upgrading from older installs](../../docs/installation.md#upgrading-from-older-installs) removes only the older `geldmacher-workflow` copy and its `.geldmacher-workflow.release` evidence folder.
 
 ## Start with the manual workflow
 
