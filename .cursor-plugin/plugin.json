@@ -2,7 +2,7 @@
   "name": "geldmacher-workflow",
   "displayName": "Workflow",
   "description": "Plan, implement, review, and correct changes in Grok Build (formerly Cursor). Request each phase separately, follow an agreed plan, and check the result before moving on.",
-  "version": "8.2.1",
+  "version": "8.2.2",
   "author": {
     "name": "Dennis Geldmacher",
     "email": "geldmacher.dennis@outlook.de"
