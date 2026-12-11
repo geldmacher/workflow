@@ -31,7 +31,8 @@ The repository test `tests/installation-guide.test.mjs` executes the guide's fir
 1. Finish the repository changes and run `npm run release-check`, including the behavioral exercises appropriate to changed skills.
 2. When explicitly commissioning a release, choose an unused version and cut its changelog entry from Unreleased. Keep source manifests and the development package version aligned.
 3. The release tool validates the immutable candidate, builds separate Grok Build (`cursor`), Codex, and OpenCode archives, preserves checksums and schema 2 provenance, and performs only its explicitly commissioned publication actions.
-4. Installation and host activation remain separate. Use the installation guide and a fresh native task; a built package or matching cache proves neither live use nor behavior.
+4. Publishing a stable GitHub Release automatically starts `.github/workflows/notify-marketplace.yml` in GitHub Actions to dispatch `sync-marketplace.yml` on `geldmacher/marketplace` `main` using `MARKETPLACE_APP_CLIENT_ID` and `MARKETPLACE_APP_PRIVATE_KEY`. Report any sync failure as a blocker with its run URL and conclusion without bumping the version. Agents and `npm run release:plugin` must not dispatch the marketplace workflow or poll Actions runs with `cursor[bot]`; a human with `actions:write` retries `sync-marketplace.yml` on `geldmacher/marketplace` `main`.
+5. Installation and host activation remain separate. Use the installation guide and a fresh native task; a built package or matching cache proves neither live use nor behavior.
 
 `npm run deploy:local` is a separately authorized local operation. Its preview and tests use isolated directories. Do not merge old package contents into a new installation.
 
