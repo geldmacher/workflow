@@ -1,0 +1,23 @@
+---
+name: plan-work
+description: "Plan repository implementation when requested."
+---
+
+# plan-work
+
+Apply the [working agreement](../../references/workflow.md) already in context or read it now. Plan on request, including in natural language. Routine reasoning during implementation stays there. Planning is read-only. Inspect verification routes without starting the product.
+
+Before questions check the project, relevant saved lessons, unfinished plans or implementation, other worktrees and local edits. A clean idle worktree is not another workstream. A clean sole checkout needs no worktree or question. For active overlap or local work to protect, read [concurrent work](../../references/concurrent-work.md) and record continue, wait or isolate for a cold start.
+
+Check the goal against project direction. Resolve consequential gaps, conflicts and permissions with the human before finalizing. For ambiguity, ask only blocking questions with a recommendation. Skip interviews for clear tasks. Prefer a small proposed experiment over extended speculation.
+
+Give a titled, proportionate plan covering benefit, observable success, scope and exclusions, interfaces, material risks, dependencies, decisions and relevant checks with expected outcomes. Leave routine implementation choices open. Cite relevant primary evidence and methods. Include where applicable:
+
+- Changed or new API, CLI or config: caller example and key signatures.
+- Material changes: brief effects on callers, data, migration, rollout, rollback and security. Flag speculation.
+- Stateful correctness: test the invariant across transitions. Consider model checking complex invariants. Specify up to two specialist review checks if useful.
+- Repeated corrections: use [learning](../../references/learning-work.md) for proportionate prevention.
+
+Check prerequisites and reuse adequate checks without an offer. Use [readiness](../../references/project-readiness.md) for missing direction or checks, broken routes or CI drift. Use [verification guidance](../../references/verification-work.md) for affected verifier coverage or uncovered live behavior. Independently consult the [method catalog](../engineering-work/references/catalog.md) for method requests, unexplained defects, live failures or traces, performance targets, refactoring, design or visual references, agent comparisons, skill authoring and resumed work. Include only accepted additions. Unaccepted offers never block or recur unchanged.
+
+Stop when decisions and checks suffice. Hand off the agreement, [implementation requirements](../../references/implementation-work.md), accepted references and open lessons as the agreement directs. In standalone work ask the human to check the plan, start implementation and commission Review separately. Commissioned Auto-Work follows its mode.

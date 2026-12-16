@@ -1,0 +1,9 @@
+# Implementation requirements
+
+Use the [working agreement](workflow.md). Identify the applicable plan including amendments and implementation assignment. Standalone work requires an approved plan and implementation instruction. Check the current repository and follow any recorded [concurrency decision](concurrent-work.md) before editing. Consult that reference for unrecorded overlap.
+
+Deliver the plan and agreed direction updates within scope. Choose routine details and proportionate checks using project guidance. For consequential gaps or changes beyond the assignment, explain the issue, pause affected work and seek a decision. Use [readiness](project-readiness.md) for direction, prerequisites and feedback gaps. Repair commissioned setup only.
+
+Run necessary checks, including invariants across relevant state transitions and planned model checks. Fix bounded problems. For accepted verifier changes follow [verification-work](../skills/verification-work/SKILL.md) and complete the first end-to-end trial at implementation close. Preserve evidence through cleanup.
+
+Capture reusable lessons and reconcile affected candidates. Report the result, important changes and decisions, deviations, actual checks, gaps and working state. Preserve the open collection under the agreement. Implementation establishes no independent review or final acceptance. Recommend separately commissioned Review in standalone work or return to Auto-Work's independent review step.

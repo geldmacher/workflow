@@ -1,0 +1,18 @@
+---
+name: review-work
+description: "Review Workflow implementation or corrections against its plan, read-only."
+---
+
+# review-work
+
+Apply the [working agreement](../../references/workflow.md) already in context or read it now. Review on request against the applicable plan, latest implementation or correction report and current state. For a different recorded checkout follow [concurrent work](../../references/concurrent-work.md). Remain repository-read-only including untracked files. Keep permitted temporary output elsewhere. Record checks that would exceed permissions as gaps.
+
+Start with the smallest sufficient inspection. Separate unrelated work. Assess every criterion and boundary, including older plans. Reuse prior proof only after checking origin, actual output, coverage, current source, dependencies, config and environment. Explain reuse briefly. Recheck uncertain or invalidated evidence, including changes during review. Widen for failures, dependencies or unresolved risk. Summaries alone cannot prove success.
+
+Require invariant tests across relevant transitions and any planned model or specialist checks. Check methods and verifier changes against accepted scope. For setup or direction issues consult [readiness](../../references/project-readiness.md). For acceptance relying on a verifier or a changed verifier use [verification guidance](../../references/verification-work.md) and compare journeys and evidence with the plan, implementation and any commissioned proposal and closing trial.
+
+Distinguish plan deviations from repository standards and simplicity. Use relevant specialist guidance. Investigate workarounds, unexpected parameters, forced casts and `any` in context. Report demonstrated band-aids with a cleaner in-scope alternative. Wider redesigns remain optional.
+
+Lead with a supported judgment: goal achieved, corrections needed or open points. Cite evidence and locations even for clean results. Unclear scope, uncertain versions and missing or failed necessary checks preclude success. Name missing proof and a permitted route to obtain it. Request verification alone when sufficient. Never ask humans to attest evidence the executor can collect.
+
+For each defect give behavior, evidence, impact, bounded fix and recheck. Reconcile inherited and new lessons and offers under the agreement, including the final unanswered offer. Recommend separately commissioned correction where needed. Return delegated findings to Auto-Work without a mode switch. Stop at judgment. Human acceptance and delivery remain separate.

@@ -1,0 +1,16 @@
+---
+name: correct-work
+description: "Fix requested review findings within the approved plan."
+---
+
+# correct-work
+
+Apply the [working agreement](../../references/workflow.md) already in context or read it now. A request to fix review findings suffices. Ordinary bug reports do not select this phase.
+
+Match the applicable plan, latest review and human assignment or Auto-Work assignment with remaining budget to current work. Resolve conflicts first. For another recorded checkout follow [concurrent work](../../references/concurrent-work.md).
+
+Fix only assigned findings and agreed direction updates. Preserve unrelated work and test expectations. Use the cleaner in-scope alternative identified for a band-aid. Collect missing proof alone when sufficient. For prerequisite or setup gaps follow [readiness](../../references/project-readiness.md).
+
+Recheck affected behavior, invalidated proof and relevant transition sequences. Explain reuse based on actual output, origin, coverage, current code, dependencies, configuration and environment. Widen for failures, dependencies or unresolved risk.
+
+Capture and reconcile open lessons from correction and diagnosis without confirming or saving them. Report addressed findings, changes, actual results and remaining gaps against current state. Recommend a separate fresh Review or return to Auto-Work's fresh reviewer.

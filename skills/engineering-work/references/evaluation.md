@@ -4,19 +4,19 @@ Use to compare agent behavior under fixed criteria before recommending a change.
 
 ## Preserve blinding
 
-- Give each candidate an organic user request and realistic project context. Keep evaluation instructions, the rubric, competing outputs, and candidate identities outside what it can see.
-- Use neutral labels and project-shaped paths. Remove experiment-specific names that reveal the condition or desired result; do not distort legitimate task content just because a normal project uses a word such as test.
-- Do not tell a candidate that other candidates exist or ask it to enumerate its hidden reasoning or which principles it followed. Assess observable work and accessible execution records instead of compliance self-reports.
-- The judge may know it is evaluating, but receives sanitized labels rather than model or variant identities. Compare the variants on one common scale.
+- Give candidates realistic project context. Hide the evaluation instructions, rubric and candidate identities. Never mention other candidates or show their work. Never request hidden reasoning or compliance self-reports.
+- Use neutral labels and realistic paths. Remove clues to the condition or desired result. Check against the originals that decisions, constraints, code, test values and link targets retain their meaning.
+- Keep identity checks separate from editing. Inspect the exact input the judge will receive, including link titles. Use normalized copies only to detect identities obscured by formatting.
+- The judge may know its role. Hide model and variant identities and assess observable work on one common scale.
 
 ## Run a bounded comparison
 
-1. Frame the behavior under study and define a small rubric, typically three to six concrete criteria. Hold it back from candidates. Decide what evidence would support promotion and which limitations must remain visible.
-2. Prepare isolated candidate environments with the intended variant and equivalent relevant context, input, permissions, and resources. Check what the candidate can actually read for accidental condition leakage.
-3. Give each candidate the same natural task. Use the agreed execution budget and method. If a run fails or the conditions differ, record that fact rather than silently substituting a more favorable run.
-4. Inspect outputs and task-local execution records where authorized and available. Do not search unrelated workspaces or private conversations. Missing records limit claims about how the result was produced.
-5. Give the judge the rubric and sanitized outputs together for a consistent comparison. Read every output yourself and compare the verdict against the artifacts. Disagreement can reveal rubric ambiguity or bias and requires an explained synthesis, not automatic acceptance of a score.
-6. If candidate identity or the expected result leaked, mark the affected comparison compromised. Rerun only within the approved budget and corrected conditions; otherwise report it as inconclusive. Do not repair the appearance of blinding after a biased run.
+1. Define the behavior, rubric (typically three to six concrete criteria), evidence needed for promotion and limitations to report.
+2. Isolate each variant with equivalent context, inputs, permissions and resources. Check whether anything a candidate can read reveals its assigned variant.
+3. Give each candidate the same natural user request. Use the agreed budget and method. Record failures and unequal conditions. Never silently substitute a better run.
+4. Inspect only authorized task-local records. Exclude unrelated workspaces and private conversations. Give the judge the rubric, sanitized outputs and relevant anonymized execution evidence for each candidate. Distinguish observed actions and results from later independent checks. Limit claims where evidence is missing or ambiguous.
+5. Read every output yourself. Check the verdict against the original artifacts and execution records. Explain disagreements and possible sources of bias or ambiguity in your synthesis.
+6. If an identity or expected result leaked, mark the comparison compromised. Rerun only under corrected conditions within the approved budget. Otherwise report it as inconclusive. Never retrofit blinding after a biased run.
 
 ## Result
 

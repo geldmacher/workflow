@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 8.2.3
+
+- Update the evaluation playbook to check the exact material sent to a judge for clues to candidate identity, preserve technical details during anonymization, and distinguish candidates' own checks from later independent tests.
+- Add a development benchmark and offline regression tests for comparing manual Workflow phases on Codex and Grok Build. The benchmark stays outside the plugin packages. The existing manual phase instructions remain in place.
+
 ## 8.2.2
 
 - Check GitHub release readiness from repository metadata. A token with push, maintain, or admin access is accepted directly. An App installation token whose permission flags are all false is accepted only when a dry-run receive-pack probe is allowed. Credentials without write access stop before publication.
