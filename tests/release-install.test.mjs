@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,7 +14,7 @@ const plugin = json(join(root, ".cursor-plugin", "plugin.json")).name;
 const slug = plugin.slice("geldmacher-".length);
 const skill = `${slug}-install-release`;
 const modulePath = (name) => pathToFileURL(join(root, "skills", skill, "scripts", name + ".mjs")).href;
-const { assetName, validateProvenance, canonicalJson, receiptForProvenance, RELEASE_HOSTS, sha256 } =
+const { assetName, contentSummary, validateProvenance, canonicalJson, receiptForProvenance, RELEASE_HOSTS, sha256 } =
   await import(modulePath("release-format"));
 const { releaseManifestPath } = await import(modulePath("release-archive"));
 
@@ -32,6 +32,10 @@ function fixtureRelease(rootDir, built, version) {
     cpSync(built[host].path, source, { recursive: true });
     const manifest = join(source, releaseManifestPath(host));
     writeFileSync(manifest, canonicalJson({ ...json(manifest), version }));
+    if (host === "opencode") {
+      const command = join(source, "commands", skill + ".md");
+      writeFileSync(command, readFileSync(command, "utf8") + `\nRelease ${version}.\n`);
+    }
     const gitDir = join(directory, `${host}.git`);
     git("init", "--bare", "--quiet", gitDir);
     git(`--git-dir=${gitDir}`, `--work-tree=${source}`, "-c", "core.autocrlf=false", "add", "--all", "--force");
@@ -105,6 +109,41 @@ function cli(script, cwd, args) {
   return result;
 }
 
+test("content digest uses UTF-8 path order and Git file modes", () => {
+  const entries = [
+    ["a/file", 0o700, [0, 255]], ["a.md", 0o600, ""], ["I.md", 0o644, "I"],
+    ["Z.md", 0o644, "Z"], ["İ.md", 0o644, "i"], ["ico.md", 0o644, "icon"],
+  ].map(([relativePath, mode, bytes]) => ({ relativePath, mode, bytes: Buffer.from(bytes) }));
+  const expected = "5e0b65d01f6aa02690eb26bf493d78dc4051d87deecc5506d692c8adc5e5c452";
+  assert.equal(contentSummary(entries).content_sha256, expected);
+  assert.equal(contentSummary([...entries].reverse()).content_sha256, expected);
+  entries[0].mode = 0o644;
+  assert.notEqual(contentSummary(entries).content_sha256, expected);
+});
+
+test("installer imports silently from stdin and rejects invalid flags at both CLI paths", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "installer-entry-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const url = modulePath("install-release");
+  const imported = spawnSync(process.execPath, ["--input-type=module", "-"], {
+    cwd: directory, encoding: "utf8", input: `import ${JSON.stringify(url)};`,
+  });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stdout + imported.stderr, "");
+  const physical = fileURLToPath(url);
+  const scripts = [physical];
+  if (process.platform !== "win32") {
+    const link = join(directory, "linked.mjs");
+    symlinkSync(physical, link);
+    scripts.push(link);
+  }
+  for (const script of scripts) {
+    const result = cli(script, directory, ["--invalid"]);
+    assert.equal(result.status, 1);
+    assert.deepEqual(JSON.parse(result.stderr), { status: "failed", error: "Unsupported argument: --invalid" });
+  }
+});
+
 test("packaged release installer supports preview, clean installation and forward updates on all release hosts", async (t) => {
   const temporary = mkdtempSync(join(tmpdir(), "geldmacher-release-install-test-"));
   const buildWorkspace = builder.createTargetBuildWorkspace?.();
@@ -125,6 +164,67 @@ test("packaged release installer supports preview, clean installation and forwar
     { ...doc.release_gate, commands: ["npm run release-check"] }]) {
     assert.throws(() => validateProvenance({ ...doc, release_gate: gate }), /release gate/);
   }
+  await t.test("all published targets verify across locales", () => {
+    for (const locale of ["de_DE.UTF-8", "tr_TR.UTF-8"]) {
+      const result = spawnSync(process.execPath, ["--input-type=module", "-"], {
+        encoding: "utf8", cwd: temporary, env: { ...process.env, LANG: locale, LC_ALL: locale },
+        input: `import { verifyRelease } from ${JSON.stringify(modulePath("install-release"))};
+          for (const host of ${JSON.stringify(RELEASE_HOSTS)}) verifyRelease(${JSON.stringify(original)}, host);`,
+      });
+      assert.equal(result.status, 0, result.stderr);
+    }
+  });
+
+  await t.test("Codex preserves personal marketplace modes and concurrent changes", { skip: process.platform === "win32" }, async () => {
+    const { installRelease, verifyRelease } = await import(modulePath("install-release"));
+    const release = verifyRelease(original, "codex");
+    for (const scenario of ["new", "existing", "failure", "before-write", "during-registration"]) {
+      const home = join(realpathSync(temporary), "permissions-" + scenario);
+      const path = join(home, ".agents", "plugins", "marketplace.json");
+      mkdirSync(dirname(path), { recursive: true });
+      const input = JSON.stringify({ name: "test", plugins: [{ name: "unrelated" }] });
+      const mode = scenario === "existing" ? 0o640 : 0o600;
+      if (scenario !== "new") {
+        writeFileSync(path, input);
+        chmodSync(path, mode);
+      }
+      const runner = (_, args) => {
+        if (scenario === "new" || scenario === "existing") return { error: { code: "ENOENT" } };
+        if (args[1] === "list") {
+          if (scenario === "before-write") chmodSync(path, 0o640);
+          return { status: 0, stdout: '{"installed":[]}' };
+        }
+        if (args[1] === "marketplace") return { status: 0, stdout: JSON.stringify({ marketplaces: [{ name: "test", root: home }] }) };
+        if (scenario === "during-registration") chmodSync(path, 0o640);
+        return { status: 1, stderr: "fixture registration failed" };
+      };
+      const apply = () => installRelease(release, {
+        home, runner, confirmLocalSource: true, archiveSha256: doc.targets.codex.archive_sha256,
+      });
+      const permissions = () => statSync(path).mode & 0o777;
+      if (scenario === "new" || scenario === "existing") {
+        assert.equal(apply().status, "prepared");
+        assert.equal(permissions(), mode);
+        if (scenario === "existing") assert.equal(json(path).plugins[0].name, "unrelated");
+      } else if (scenario === "before-write") {
+        assert.throws(apply, /changed concurrently/);
+        assert.equal(readFileSync(path, "utf8"), input);
+        assert.equal(permissions(), 0o640);
+      } else {
+        const concurrent = scenario === "during-registration";
+        assert.throws(apply, (error) => {
+          assert.match(error.result.error, /fixture registration failed/);
+          if (concurrent) assert.match(error.result.recovery_errors[0], /changed concurrently/);
+          else assert.deepEqual(error.result.recovery_errors, []);
+          return true;
+        });
+        if (concurrent) assert.equal(json(path).plugins.at(-1).name, plugin);
+        else assert.equal(readFileSync(path, "utf8"), input);
+        assert.equal(permissions(), concurrent ? 0o640 : mode);
+      }
+    }
+  });
+
   await t.test("download verifies all required files and rejects historical receipts", async () => {
     const { downloadLatest, verifyRelease } = await import(modulePath("install-release"));
     const base = `https://github.com/${doc.repository}/releases/download/${doc.tag}/`;
@@ -242,6 +342,23 @@ test("packaged release installer supports preview, clean installation and forwar
 
       const installedScript = join(installed.destination, "skills", skill, "scripts", "install-release.mjs");
       const nextPreview = run(installedScript, next, "--dry-run");
+      if (sharedConfig) {
+        const command = join(dirname(sharedConfig), "commands", skill + ".md");
+        const saved = readFileSync(command, "utf8");
+        const edited = saved + "Local instructions.\n";
+        const receipt = join(dirname(installed.destination), `.${plugin}.release`, "provenance.json");
+        const before = [sharedConfig, receipt].map((path) => readFileSync(path));
+        writeFileSync(command, edited);
+        for (const flags of [["--dry-run"], applyFlags(nextPreview.archive_sha256)]) {
+          const result = cli(installedScript, temporary, [...hostArgs, "--release-dir", next, ...flags]);
+          assert.equal(result.status, 1);
+          assert.match(result.stderr, /OpenCode command .* already exists/);
+          assert.equal(readFileSync(command, "utf8"), edited);
+          assert.deepEqual([sharedConfig, receipt].map((path) => readFileSync(path)), before);
+          assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+        }
+        writeFileSync(command, saved);
+      }
       const nextZip = join(next, assetName(host, "90.2.0"));
       const valid = readFileSync(nextZip);
       const invalid = Buffer.from(valid);
@@ -293,6 +410,10 @@ test("packaged release installer supports preview, clean installation and forwar
 
       const updated = run(installedScript, next, ...applyFlags(nextPreview.archive_sha256));
       assert.equal(updated.version, "90.2.0");
+      if (sharedConfig) {
+        const command = join(dirname(sharedConfig), "commands", skill + ".md");
+        assert.match(readFileSync(command, "utf8"), /Release 90\.2\.0\./);
+      }
       assert.equal(updated.previous_version, "90.1.0");
       assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.2.0");
       assert.equal(run(installedScript, next, ...applyFlags(nextPreview.archive_sha256)).no_op, true);

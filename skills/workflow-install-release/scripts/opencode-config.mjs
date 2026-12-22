@@ -31,18 +31,18 @@ function assertRegular(path, label) {
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`${label} is not a regular file: ${path}`);
 }
 
-function readSharedFile(home, path) {
+export function readSharedFile(home, path) {
   assertPath(home, path);
-  assertRegular(path, "OpenCode shared file");
+  assertRegular(path, "Shared configuration file");
   if (!lstatExists(path)) return { bytes: null, mode: null };
   return { bytes: readFileSync(path), mode: lstatSync(path).mode & 0o777 };
 }
 
-function assertUnchanged(home, path, expected) {
+export function assertUnchanged(home, path, expected) {
   const current = readSharedFile(home, path);
   const sameBytes = current.bytes === null ? expected.bytes === null : expected.bytes !== null && current.bytes.equals(expected.bytes);
   if (!sameBytes || (process.platform !== "win32" && current.mode !== expected.mode)) {
-    throw new Error(`OpenCode shared file changed concurrently; current file preserved: ${path}`);
+    throw new Error(`Shared configuration file changed concurrently; current file preserved: ${path}`);
   }
 }
 
@@ -125,11 +125,7 @@ export function openCodeCommand(name, description) {
 }
 
 function isOwnOpenCodeCommand(name, bytes, home, packageRoot, installedNames) {
-  const text = bytes.toString("utf8");
-  const headerEnd = text.indexOf("\n---\n", 4);
-  if (text.startsWith("---\n") && headerEnd !== -1
-    && text.startsWith(`\n---\n\n${commandOwner}\n\n`, headerEnd)) return true;
-  // For unmarked commands, require an exact match to the installed file.
+  // A generated header survives user edits. Only the installed bytes prove ownership.
   if (!installedNames.includes(name)) return false;
   const installed = readSharedFile(home, join(packageRoot, "commands", name)).bytes;
   return installed !== null && installed.equals(bytes);
@@ -212,7 +208,7 @@ function jsonBytes(document) {
   return Buffer.from(`${JSON.stringify(document, null, 2)}\n`);
 }
 
-function atomicWrite(home, path, bytes, expected, mode = expected.mode ?? 0o600) {
+export function atomicWrite(home, path, bytes, expected, mode = expected.mode ?? 0o600) {
   assertPath(home, path);
   mkdirSync(dirname(path), { recursive: true });
   const temporary = join(dirname(path), `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`);
@@ -270,14 +266,14 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
   const files = commandSources.map((source) => {
     const destination = join(paths.commands, source.name);
     const { bytes: currentBytes, mode } = readSharedFile(home, destination);
-    const current = currentBytes === null ? null : currentBytes.toString("utf8");
-    if (current !== null && current !== source.text) {
+    const change = currentBytes === null || !currentBytes.equals(Buffer.from(source.text));
+    if (currentBytes !== null && change) {
       installedNames ??= ownedOpenCodeCommands(paths.packageDir, plugin).names;
       if (!isOwnOpenCodeCommand(source.name, currentBytes, home, paths.packageDir, installedNames)) {
         throw new Error(`OpenCode command ${source.name} already exists and does not belong to ${PLUGIN_NAME}`);
       }
     }
-    return { name: source.name, destination, source: source.text, currentBytes, mode, change: current !== source.text };
+    return { name: source.name, destination, source: source.text, currentBytes, mode, change };
   });
   return {
     home,

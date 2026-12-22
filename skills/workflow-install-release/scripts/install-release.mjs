@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { randomUUID } from "node:crypto";
 import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_NAME, EXPECTED_REPOSITORY, RELEASE_HOSTS, assetName, canonicalJson, receiptForProvenance, sha256, validateProvenance } from "./release-format.mjs";
 import { releaseManifestPath, verifyArchive } from "./release-archive.mjs";
-import { applyOpenCodeChanges, commandSourcesFromEntries, planOpenCodeChanges, rollbackOpenCodeChanges } from "./opencode-config.mjs";
+import { applyOpenCodeChanges, assertUnchanged, atomicWrite, commandSourcesFromEntries, planOpenCodeChanges, readSharedFile, rollbackOpenCodeChanges } from "./opencode-config.mjs";
 import { assertPath, present, sameTree, marketplaceDocument, defaultRunner, codexList, cacheState, installCodex } from "./codex-install.mjs";
 import { RELEASE_SKILL } from "./plugin.mjs";
 export { marketplaceDocument } from "./codex-install.mjs";
@@ -97,16 +96,6 @@ export async function downloadLatest(directory, host, fetcher = fetch) {
   };
   for (const name of names) await downloadAsset(name);
   return verifyRelease(directory, host, version);
-}
-
-function atomicWrite(path, bytes) {
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try { writeFileSync(temporary, bytes, { flag: "wx" }); renameSync(temporary, path); }
-  finally { rmSync(temporary, { force: true }); }
-}
-
-function sameFile(path, bytes) {
-  return bytes === null ? !present(path) : present(path) && regularFile(path).equals(bytes);
 }
 
 function newer(installed, selected) {
@@ -200,15 +189,16 @@ export function installRelease(release, {
     let installed;
     let cache = null;
     if (host === "codex") {
-      original = present(marketplacePath) ? regularFile(marketplacePath) : null;
-      marketplace = marketplaceDocument(original, `./.codex/plugins/${PLUGIN_NAME}`);
+      original = readSharedFile(home, marketplacePath);
+      marketplace = marketplaceDocument(original.bytes, `./.codex/plugins/${PLUGIN_NAME}`);
+      marketplace.mode = original.mode ?? 0o600;
       installed = codexList(codexBinary, runner, codexEnv);
       if (!installed && !dryRun && !confirmLocalSource) {
         throw new Error("Codex CLI is unavailable. Confirm removal of competing registrations in Plugins Directory before adding --confirm-local-source");
       }
       if (installed) cache = cacheState(installed, marketplace.name, destination, codexHome, { version: provenance.version, entries });
     }
-    const marketplaceChange = marketplace && !sameFile(marketplacePath, marketplace.bytes);
+    const marketplaceChange = marketplace && !original.bytes?.equals(marketplace.bytes);
     if (host === "opencode") {
       opencodePlan = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
     }
@@ -262,9 +252,8 @@ export function installRelease(release, {
         renameSync(evidence, state); evidenceReplaced = true;
       }
       if (marketplaceChange) {
-        if (!sameFile(marketplacePath, original)) throw new Error("Marketplace changed concurrently");
-        mkdirSync(dirname(marketplacePath), { recursive: true });
-        atomicWrite(marketplacePath, marketplace.bytes); marketplaceWritten = true;
+        atomicWrite(home, marketplacePath, marketplace.bytes, original);
+        marketplaceWritten = true;
       }
     }
     if (opencodeChange) applyOpenCodeChanges(opencodePlan, opencodeApplied);
@@ -273,7 +262,7 @@ export function installRelease(release, {
       nativeAttempted = true;
     }
     if (!sameTree(destination, entries)) throw new Error("Installed files differ from release");
-    if (marketplace && !sameFile(marketplacePath, marketplace.bytes)) throw new Error("Marketplace changed during installation");
+    if (marketplace) assertUnchanged(home, marketplacePath, marketplace);
     if (host === "opencode") {
       const verified = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
       if (verified.config.change || verified.commands.change) throw new Error("OpenCode registration failed post-install verification");
@@ -298,8 +287,11 @@ export function installRelease(release, {
     const recovery = [];
     const attempt = (label, fn) => { try { fn(); } catch (failure) { recovery.push(`${label}: ${failure.message}`); } };
     if (marketplaceWritten) attempt("restore marketplace from memory", () => {
-      if (!sameFile(marketplacePath, marketplace.bytes)) throw new Error("Concurrent marketplace change preserved; restore manually");
-      if (original) atomicWrite(marketplacePath, original); else rmSync(marketplacePath);
+      if (original.bytes !== null) atomicWrite(home, marketplacePath, original.bytes, marketplace);
+      else {
+        assertUnchanged(home, marketplacePath, marketplace);
+        rmSync(marketplacePath);
+      }
     });
     if (opencodeApplied.writes?.length) attempt("restore opencode registration from memory", () => {
       rollbackOpenCodeChanges(opencodeApplied, { home, plugin: PLUGIN_NAME });
@@ -380,7 +372,7 @@ export async function main(args) {
   } finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && process.argv[1] !== "-" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => {
     process.stderr.write(canonicalJson(error.result ?? { status: "failed", error: error.message }));
     process.exitCode = 1;

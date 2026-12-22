@@ -69,7 +69,7 @@ export function readReleaseArchive(zip) {
     const data = zip.subarray(dataStart, dataEnd);
     const bytes = method === 0 ? Buffer.from(data) : inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
     if (bytes.length !== size || (directory && size !== 0)) throw new Error("ZIP expanded size differs");
-    if (!directory) entries.push({ relativePath: parts.slice(1).join("/"), bytes, mode: (unixMode & 0o777) || 0o644 });
+    if (!directory) entries.push({ relativePath: parts.slice(1).join("/"), bytes, mode: unixMode & 0o111 ? 0o755 : 0o644 });
     offset = next;
   }
   if (offset !== end) throw new Error("ZIP directory size differs");

@@ -14,17 +14,13 @@ export function sha256(value) {
 }
 
 export function contentSummary(entries) {
-  const sorted = [...entries].sort((a, b) => {
-    const left = a.relativePath.split("/");
-    const right = b.relativePath.split("/");
-    for (let i = 0; i < Math.min(left.length, right.length); i++) {
-      const order = left[i].localeCompare(right[i]);
-      if (order) return order;
-    }
-    return left.length - right.length;
-  });
+  // Full POSIX paths in UTF-8 byte order, independent of OS locale and directory traversal.
+  const sorted = [...entries].sort((a, b) => Buffer.compare(Buffer.from(a.relativePath), Buffer.from(b.relativePath)));
   const digest = createHash("sha256");
-  for (const entry of sorted) digest.update(`${entry.relativePath}\0${entry.mode.toString(8).padStart(3, "0")}\0${sha256(entry.bytes)}\n`);
+  for (const entry of sorted) {
+    const mode = entry.mode & 0o111 ? "755" : "644";
+    digest.update(`${entry.relativePath}\0${mode}\0${sha256(entry.bytes)}\n`);
+  }
   return { content_sha256: digest.digest("hex"), file_count: entries.length };
 }
 

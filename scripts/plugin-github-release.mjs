@@ -18,6 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { contentSummary } from "../skills/workflow-install-release/scripts/release-format.mjs";
 import { fileURLToPath } from "node:url";
 import { buildPluginTargets } from "./build-plugin-targets.mjs";
 
@@ -58,7 +59,7 @@ function writeJson(path, value) {
 
 function walk(directory, base = directory) {
   const result = [];
-  for (const entry of readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     const relativePath = slash(relative(base, path));
     const stat = lstatSync(path);
@@ -286,11 +287,7 @@ export function inspectReleaseTarget(directory, host, version) {
   if (manifest.name !== PLUGIN_NAME || manifest.version !== version) {
     throw new Error(`${host} release manifest must identify ${PLUGIN_NAME} ${version}`);
   }
-  const digest = createHash("sha256");
-  for (const entry of entries) {
-    digest.update(`${entry.relativePath}\0${entry.mode.toString(8).padStart(3, "0")}\0${fileSha256(entry.path)}\n`);
-  }
-  return { content_sha256: digest.digest("hex"), file_count: entries.length };
+  return contentSummary(entries.map((entry) => ({ ...entry, bytes: readFileSync(entry.path) })));
 }
 
 function createDeterministicArchive(source, archive, runner) {
