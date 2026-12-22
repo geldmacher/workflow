@@ -72,7 +72,7 @@ The installer registers `~/.config/opencode/geldmacher-workflow/skills` and this
 For an optional independent check before preview, use the matching host and tag. The installer still verifies the release.
 
 ```sh
-archive="geldmacher-workflow-cursor-v8.2.5.zip"
+archive="geldmacher-workflow-cursor-v9.0.0.zip"
 
 verify_release_file() {
   file="$1"
