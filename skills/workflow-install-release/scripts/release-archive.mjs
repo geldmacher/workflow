@@ -1,5 +1,6 @@
 import { inflateRawSync } from "node:zlib";
 import { PLUGIN_NAME, contentSummary } from "./release-format.mjs";
+import { ALLOW_HOST_AGENTS } from "./plugin.mjs";
 
 const maxArchive = 64 * 1024 * 1024;
 const maxExpanded = 128 * 1024 * 1024;
@@ -68,7 +69,7 @@ export function readReleaseArchive(zip) {
     const data = zip.subarray(dataStart, dataEnd);
     const bytes = method === 0 ? Buffer.from(data) : inflateRawSync(data, { maxOutputLength: Math.max(1, size) });
     if (bytes.length !== size || (directory && size !== 0)) throw new Error("ZIP expanded size differs");
-    if (!directory) entries.push({ relativePath: parts.slice(1).join("/"), bytes, mode: (unixMode & 0o777) || 0o644 });
+    if (!directory) entries.push({ relativePath: parts.slice(1).join("/"), bytes, mode: unixMode & 0o111 ? 0o755 : 0o644 });
     offset = next;
   }
   if (offset !== end) throw new Error("ZIP directory size differs");
@@ -107,7 +108,7 @@ export function verifyArchive(zip, provenance, host) {
   if (host !== "cursor") {
     forbidden.add("rules");
     // Design ships native reviewers in Codex and role files referenced by its OpenCode skills.
-    if (PLUGIN_NAME !== "geldmacher-design") forbidden.add("agents");
+    if (!ALLOW_HOST_AGENTS) forbidden.add("agents");
   }
   if (entries.some(({ relativePath }) => forbidden.has(relativePath.split("/")[0]))) throw new Error("Release contains a foreign or development component");
   return entries;

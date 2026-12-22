@@ -32,7 +32,7 @@ test("all host packages are reproducible, closed, and contain only the release i
       assert.deepEqual(checkMarkdownLinks(first[host].path), []);
       const entries = files(first[host].path).map((path) => relative(first[host].path, path));
       const scripts = entries.filter((path) => /\.(?:[cm]?js|sh|py)$/.test(path));
-      assert.ok(scripts.every((path) => /^skills[\\/]install-release[\\/]scripts[\\/][^\\/]+\.mjs$/.test(path)));
+      assert.ok(scripts.every((path) => /^skills[\\/]workflow-install-release[\\/]scripts[\\/][^\\/]+\.mjs$/.test(path)));
       assert.ok(!entries.some((path) => /^(?:dist|hooks|src|scripts|schemas)[\\/]/.test(path)));
       assert.equal(existsSync(join(first[host].path, "skills/implement-work")), true);
     }
@@ -45,7 +45,7 @@ test("validation catches changed runtime files even when paths and links still r
     const built = buildPluginTargets(parent);
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
       const root = built[host].path;
-      for (const path of ["references/workflow.md", "skills/install-release/scripts/release-archive.mjs"]) {
+      for (const path of ["references/workflow.md", "skills/workflow-install-release/scripts/release-archive.mjs"]) {
         writeFileSync(join(root, path), "truncated\n");
         assert.ok(validateTarget(root, host, built.version).some(error => error.includes(path) && error.includes("source")), host);
       }
@@ -92,7 +92,7 @@ test("every packaged skill preserves the shared content and only adds its host i
       for (const skill of hostSkills(host)) {
         const source = readFileSync(join(defaultRoot, "skills", skill, "SKILL.md"), "utf8");
         const suffix = hostInstruction(host, skill);
-        const projected = skill === "install-release" && (host === "cursor" || host === "opencode")
+        const projected = skill === "workflow-install-release" && (host === "cursor" || host === "opencode")
           ? source.replace(/^---\n/, "---\ndisable-model-invocation: true\n")
           : source;
         const expected = suffix ? `${projected.trimEnd()}\n\n${suffix}\n` : projected;

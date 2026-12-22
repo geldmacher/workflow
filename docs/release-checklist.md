@@ -1,5 +1,7 @@
 # Development and releases
 
+Before packaging and publication, require both `npm run release-check` and `git diff --check`. Stop on either failure. The release receipt retains `command` for installed readers. It attests only to the named npm check.
+
 This guide is for contributors building or releasing Workflow. To use the plugin, start with [installation](installation.md) and the [working guide](manual-workflow.md).
 
 ## Develop and check changes
@@ -22,15 +24,15 @@ These checks establish package correctness. Use appropriate [behavior exercises]
 
 ## Edit installation documentation
 
-The [installation guide](installation.md) documents the marketplace and the manual release path. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the links and the complete reading flow.
+The [installation guide](installation.md) documents the Marketplace and the direct release installer. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the links and the complete reading flow.
 
-The repository test `tests/installation-guide.test.mjs` executes the guide's first `sh` code block, including checksum failure cases. If you move or edit that example, confirm that the test still exercises the intended snippet. Clearer wording must preserve the installation behavior it describes.
+The repository test `tests/installation-guide.test.mjs` executes the guide's `sh` checksum example, including checksum failure cases. If you move or edit that example, confirm that the test still exercises the intended snippet. Clearer wording must preserve the installation behavior it describes.
 
 ## Release checklist
 
 1. Finish the repository changes and run `npm run release-check`, including the behavioral exercises appropriate to changed skills.
 2. When explicitly commissioning a release, choose an unused version and cut its changelog entry from Unreleased. Keep source manifests and the development package version aligned.
-3. The release tool validates the immutable candidate, builds separate Grok Build (`cursor`), Codex, and OpenCode archives, preserves checksums and schema 2 provenance, and performs only its explicitly commissioned publication actions.
+3. The release tool validates the immutable candidate, builds separate Grok Build (`cursor`), Codex, and OpenCode archives, preserves checksums and schema 3 provenance, and performs only its explicitly commissioned publication actions.
 4. Publishing a stable GitHub Release automatically starts `.github/workflows/notify-marketplace.yml` in GitHub Actions to dispatch `sync-marketplace.yml` on `geldmacher/marketplace` `main` using `MARKETPLACE_APP_CLIENT_ID` and `MARKETPLACE_APP_PRIVATE_KEY`. Report any sync failure as a blocker with its run URL and conclusion without bumping the version. Agents and `npm run release:plugin` must not dispatch the marketplace workflow or poll Actions runs with `cursor[bot]`; a human with `actions:write` retries `sync-marketplace.yml` on `geldmacher/marketplace` `main`.
 5. Installation and host activation remain separate. Use the installation guide and a fresh native task; a built package or matching cache proves neither live use nor behavior.
 
@@ -38,6 +40,6 @@ The repository test `tests/installation-guide.test.mjs` executes the guide's fir
 
 The OpenCode local deployment and status tools support `~/.config/opencode` below the selected home. If `OPENCODE_CONFIG_DIR` or `XDG_CONFIG_HOME` selects a different OpenCode configuration directory, they stop with a diagnostic before deployment. Overrides resolving to the supported directory are accepted.
 
-The OpenCode config is shared, so deployment must merge only, touch only this plugin's own entries, and never write backups. `opencode.json` keeps every other key and every other plugin's `skills` entry; a command file that does not load a Workflow skill is left unchanged. A failed write in the same run rewrites `opencode.json` and this plugin's command files from the bytes still held in memory and copies nothing to disk. `npm run deploy:uninstall` removes only this plugin's skills entry, its own command files, and its OpenCode package. It does not rewrite `opencode.jsonc` or delete another plugin's commands. A replaced plugin directory is left in place. The failure report names what changed. Rollback means installing an older GitHub release.
+The OpenCode config is shared, so deployment must merge only, touch only this plugin's own entries, and never write backups. `opencode.json` keeps every other key and every other plugin's `skills` entry; a command file that does not load a Workflow skill is left unchanged. A failed write in the same run rewrites `opencode.json` and this plugin's command files from the bytes still held in memory and copies nothing to disk. `npm run deploy:uninstall` removes only this plugin's skills entry, its own command files, and its OpenCode package. It does not rewrite `opencode.jsonc` or delete another plugin's commands. A replaced plugin directory is left in place. The failure report names what changed.
 
-Uninstall does not copy the installed package. If removal stops partway, shared files already changed in that run are rewritten from memory, the package is left as it is, and the report says to install an older release. Shared files keep their existing permissions during updates and that in-memory rewrite. A requested rollback must not invoke uninstall.
+Uninstall does not copy the installed package. If removal stops partway, shared files already changed in that run are rewritten from memory, the package is left as it is, and the report says to install the current release. Shared files keep their existing permissions during updates and that in-memory rewrite. A requested rollback must not invoke uninstall.

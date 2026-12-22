@@ -65,7 +65,7 @@ for (const hashingTool of ["sha256sum", "shasum"]) {
       assert.ok(snippet, "the documented shell example must exist");
       const archive = snippet.match(/^archive="([^"]+)"/m)?.[1];
       assert.ok(archive, "use the archive name from the documented example");
-      const contents = { [archive]: "original archive bytes", "provenance.json": "{}" };
+      const contents = { [archive]: "original archive bytes", "provenance.json": "{}", "RELEASE_NOTES.md": "Notes" };
       const checksums = Object.fromEntries(Object.entries(contents).map(([name, value]) => [
         name, `${createHash("sha256").update(value).digest("hex")}  ${name}\n`,
       ]));

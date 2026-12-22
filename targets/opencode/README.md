@@ -12,7 +12,7 @@ This package targets [OpenCode 2.1.2](https://opencode.ai/changelog) only (`npm`
 
 ## Install and update
 
-Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) when it supports this host, or follow the [verified release ZIP instructions](../../docs/installation.md#manual-installation). Older local copies and release installs are not removed automatically. [Upgrading from older installs](../../docs/installation.md#upgrading-from-older-installs) removes only the older `geldmacher-workflow` copy and its `.geldmacher-workflow.release` evidence folder.
+Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) by default. For GitHub releases, follow the [direct release installer guide](../../docs/installation.md#install-or-update-with-the-release-skill). Older local copies and release installs are not removed automatically. [Upgrading from older installs](../../docs/installation.md#upgrading-from-older-installs) explains how to switch sources safely.
 
 ## How skills are selected
 

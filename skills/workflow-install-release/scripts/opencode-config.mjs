@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { assertPath } from "./codex-install.mjs";
 import { PLUGIN_NAME } from "./release-format.mjs";
@@ -31,18 +31,21 @@ function assertRegular(path, label) {
   if (stat.isSymbolicLink() || !stat.isFile()) throw new Error(`${label} is not a regular file: ${path}`);
 }
 
-function readSharedFile(home, path) {
+export function readSharedFile(home, path) {
   assertPath(home, path);
-  assertRegular(path, "OpenCode shared file");
+  assertRegular(path, "Shared configuration file");
   if (!lstatExists(path)) return { bytes: null, mode: null };
   return { bytes: readFileSync(path), mode: lstatSync(path).mode & 0o777 };
 }
 
-function assertUnchanged(home, path, expected) {
+function sameBytes(current, expected) {
+  return current === null ? expected === null : expected !== null && current.equals(expected);
+}
+
+export function assertUnchanged(home, path, expected) {
   const current = readSharedFile(home, path);
-  const sameBytes = current.bytes === null ? expected.bytes === null : expected.bytes !== null && current.bytes.equals(expected.bytes);
-  if (!sameBytes || (process.platform !== "win32" && current.mode !== expected.mode)) {
-    throw new Error(`OpenCode shared file changed concurrently; current file preserved: ${path}`);
+  if (!sameBytes(current.bytes, expected.bytes) || (process.platform !== "win32" && current.mode !== expected.mode)) {
+    throw new Error(`Shared configuration file changed concurrently; current file preserved: ${path}`);
   }
 }
 
@@ -125,11 +128,7 @@ export function openCodeCommand(name, description) {
 }
 
 function isOwnOpenCodeCommand(name, bytes, home, packageRoot, installedNames) {
-  const text = bytes.toString("utf8");
-  const headerEnd = text.indexOf("\n---\n", 4);
-  if (text.startsWith("---\n") && headerEnd !== -1
-    && text.startsWith(`\n---\n\n${commandOwner}\n\n`, headerEnd)) return true;
-  // Older packages have no marker. An exact match to an installed command proves ownership.
+  // A generated header survives user edits. Only the installed bytes prove ownership.
   if (!installedNames.includes(name)) return false;
   const installed = readSharedFile(home, join(packageRoot, "commands", name)).bytes;
   return installed !== null && installed.equals(bytes);
@@ -143,6 +142,7 @@ export function openCodePaths(home, plugin) {
     config: join(configDir, "opencode.json"),
     configComments: join(configDir, "opencode.jsonc"),
     commands: join(configDir, "commands"),
+    pending: join(configDir, `.${plugin}.pending-commands.json`),
   };
 }
 
@@ -212,7 +212,7 @@ function jsonBytes(document) {
   return Buffer.from(`${JSON.stringify(document, null, 2)}\n`);
 }
 
-function atomicWrite(home, path, bytes, expected, mode = expected.mode ?? 0o600) {
+export function atomicWrite(home, path, bytes, expected, mode = expected.mode ?? 0o600) {
   assertPath(home, path);
   mkdirSync(dirname(path), { recursive: true });
   const temporary = join(dirname(path), `.${basename(path)}.${process.pid}.${randomUUID()}.tmp`);
@@ -245,6 +245,46 @@ export function commandSourcesFromEntries(entries) {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
+// After a swap, the new package cannot identify previous commands that were
+// replaced or removed. A pending name never authorizes deletion.
+export function checkPendingOpenCodeCommands(home, plugin) {
+  const paths = openCodePaths(home, plugin);
+  const pending = readSharedFile(home, paths.pending);
+  if (pending.bytes === null) return null;
+  const invalid = () => new Error(`Invalid pending OpenCode commands. Inspect ${paths.pending} before retrying.`);
+  let names;
+  try { names = JSON.parse(pending.bytes.toString("utf8")); } catch { throw invalid(); }
+  if (!Array.isArray(names) || !names.length || !names.every((name) =>
+    typeof name === "string" && name.endsWith(".md") && basename(name) === name && !name.includes(".."))) throw invalid();
+  const unresolved = [];
+  for (const name of names) {
+    const destination = join(paths.commands, name);
+    const current = readSharedFile(home, destination);
+    if (current.bytes === null) continue;
+    const installed = readSharedFile(home, join(paths.packageDir, "commands", name));
+    if (!sameBytes(current.bytes, installed.bytes)) unresolved.push(destination);
+  }
+  if (unresolved.length) {
+    throw new Error(`Incomplete OpenCode registration for ${plugin}. Inspect ${unresolved.join(", ")}. Verify ownership, save edits and move only confirmed previous plugin commands outside the commands directory. Stop if unsure. Preview and retry the current version.`);
+  }
+  return pending;
+}
+
+export function beginOpenCodeSwap(plan) {
+  const changed = plan.commands.files.filter((file) => file.change && file.currentBytes !== null);
+  if (!changed.length) return;
+  const bytes = jsonBytes(changed.map((file) => file.name));
+  atomicWrite(plan.home, plan.paths.pending, bytes, plan.pending ?? { bytes: null, mode: null }, 0o600);
+  plan.pending = { bytes, mode: 0o600 };
+}
+
+export function finishOpenCodeRegistration(plan) {
+  if (!plan.pending) return;
+  if (!openCodeCommandsCurrent(plan)) throw new Error("OpenCode commands changed during registration");
+  assertUnchanged(plan.home, plan.paths.pending, plan.pending);
+  rmSync(plan.paths.pending);
+}
+
 export function planOpenCodeChanges({ home, plugin, commandSources, env = process.env, createdAt } = {}) {
   assertStandardOpenCodeConfig(home, env);
   if (!Array.isArray(commandSources) || commandSources.length === 0) throw new Error("OpenCode package is missing commands");
@@ -266,28 +306,46 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
   }
   const registered = openCodeSkillRegistered(json.document, skillsPath, home) || openCodeSkillRegistered(jsonc.document, skillsPath, home);
   const bytes = registered ? null : jsonBytes(updateOpenCodeDocument(json.document, skillsPath, home));
-  let installedNames;
-  const files = commandSources.map((source) => {
-    const destination = join(paths.commands, source.name);
+  // Check replacements and removals while the previous package still proves ownership.
+  assertPath(home, paths.packageDir);
+  const installedNames = ownedOpenCodeCommands(paths.packageDir, plugin).names;
+  const pending = checkPendingOpenCodeCommands(home, plugin);
+  const desired = new Map(commandSources.map(({ name, text }) => [name, Buffer.from(text)]));
+  const names = new Set([...desired.keys(), ...installedNames]);
+  const files = Array.from(names, (name) => {
+    const destination = join(paths.commands, name);
     const { bytes: currentBytes, mode } = readSharedFile(home, destination);
-    const current = currentBytes === null ? null : currentBytes.toString("utf8");
-    if (current !== null && current !== source.text) {
-      installedNames ??= ownedOpenCodeCommands(paths.packageDir, plugin).names;
-      if (!isOwnOpenCodeCommand(source.name, currentBytes, home, paths.packageDir, installedNames)) {
-        throw new Error(`OpenCode command ${source.name} already exists and does not belong to ${PLUGIN_NAME}`);
-      }
+    const nextBytes = desired.get(name) ?? null;
+    const change = !sameBytes(currentBytes, nextBytes);
+    if (change && currentBytes !== null && !isOwnOpenCodeCommand(name, currentBytes, home, paths.packageDir, installedNames)) {
+      throw new Error(`OpenCode command ${name} already exists and does not belong to ${PLUGIN_NAME}`);
     }
-    return { name: source.name, destination, source: source.text, currentBytes, mode, change: current !== source.text };
+    return { name, destination, nextBytes, currentBytes, mode, change };
   });
+  const change = files.some((file) => file.change);
+  if (change && lstatExists(paths.commands)) {
+    // Fail before replacing the package when the command directory is already read-only.
+    try { accessSync(paths.commands, constants.W_OK); } catch (error) {
+      throw new Error(`Cannot update OpenCode commands. Restore write access to ${paths.commands} and retry. ${error.message}`, { cause: error });
+    }
+  }
   return {
     home,
     plugin,
+    pending,
     createdAt: createdAt || new Date().toISOString(),
     skillsPath,
     paths,
     config: { change: bytes !== null, registered, originalBytes: json.bytes, mode: json.mode, bytes },
-    commands: { change: files.some((file) => file.change), files },
+    commands: { change, files },
   };
+}
+
+export function openCodeCommandsCurrent(plan) {
+  return plan.commands.files.every(({ destination, nextBytes }) => {
+    const { bytes } = readSharedFile(plan.home, destination);
+    return sameBytes(bytes, nextBytes);
+  });
 }
 
 export function applyOpenCodeChanges(plan, applied, hooks = {}) {
@@ -309,20 +367,27 @@ export function applyOpenCodeChanges(plan, applied, hooks = {}) {
       existed: file.currentBytes !== null,
       bytes: file.currentBytes,
       mode: file.mode,
-      nextBytes: Buffer.from(file.source),
+      nextBytes: file.nextBytes,
     });
   }
   for (const file of files) assertUnchanged(plan.home, file.path, file);
   applied.originals = files.map(rememberOriginal);
   applied.writes = [];
   const write = (file) => {
-    atomicWrite(plan.home, file.path, file.nextBytes, file, file.mode ?? 0o600);
-    applied.writes.push({ path: file.path, bytes: file.nextBytes, mode: file.mode ?? 0o600 });
+    const mode = file.nextBytes === null ? null : file.mode ?? 0o600;
+    if (file.nextBytes === null) {
+      assertUnchanged(plan.home, file.path, file);
+      rmSync(file.path);
+    } else {
+      atomicWrite(plan.home, file.path, file.nextBytes, file, mode);
+    }
+    applied.writes.push({ path: file.path, bytes: file.nextBytes, mode });
   };
   if (plan.config.change) write(files[0]);
   if (hooks.afterConfig) hooks.afterConfig();
   for (const file of files.filter((item) => item.kind === "opencode-command")) write(file);
   if (hooks.afterCommands) hooks.afterCommands();
+  if (!openCodeCommandsCurrent(plan)) throw new Error("OpenCode commands changed during registration");
 }
 
 export function rollbackOpenCodeChanges(applied, { home, plugin }) {
@@ -330,19 +395,28 @@ export function rollbackOpenCodeChanges(applied, { home, plugin }) {
   if (!writes.length) return;
   const originals = new Map((applied.originals ?? []).map((file) => [file.path, file]));
   const paths = openCodePaths(home, plugin);
+  const failures = [];
   for (const written of writes) {
-    const original = originals.get(written.path);
-    if (!original) throw new Error(`OpenCode in-memory restore is missing original bytes: ${written.path}`);
-    const target = resolve(written.path);
-    if (target !== paths.config && !isInside(paths.commands, target)) {
-      throw new Error(`OpenCode restore target is outside the shared config: ${written.path}`);
+    try {
+      const original = originals.get(written.path);
+      if (!original) throw new Error(`OpenCode in-memory restore is missing original bytes: ${written.path}`);
+      const target = resolve(written.path);
+      if (target !== paths.config && !isInside(paths.commands, target)) {
+        throw new Error(`OpenCode restore target is outside the shared config: ${written.path}`);
+      }
+      if (!isInside(home, target)) throw new Error(`OpenCode restore target is outside the selected home: ${target}`);
+      assertUnchanged(home, target, written);
+      if (original.existed) {
+        if (original.bytes === null || original.bytes === undefined) throw new Error(`OpenCode in-memory restore is missing original bytes: ${target}`);
+        atomicWrite(home, target, original.bytes, written, original.mode ?? 0o600);
+      } else if (lstatExists(target)) rmSync(target, { force: true });
+    } catch (error) {
+      // A conflict belongs to this file only. Finish the other restores before reporting it.
+      failures.push(error);
     }
-    if (!isInside(home, target)) throw new Error(`OpenCode restore target is outside the selected home: ${target}`);
-    assertUnchanged(home, target, written);
-    if (original.existed) {
-      if (original.bytes === null || original.bytes === undefined) throw new Error(`OpenCode in-memory restore is missing original bytes: ${target}`);
-      atomicWrite(home, target, original.bytes, written, original.mode ?? 0o600);
-    } else if (lstatExists(target)) rmSync(target, { force: true });
+  }
+  if (failures.length) {
+    throw new AggregateError(failures, failures.map((error) => error.message).join("\n"));
   }
 }
 
@@ -352,6 +426,7 @@ function ownedOpenCodeCommands(packageRoot, plugin) {
   if (stat.isSymbolicLink()) throw new Error(`OpenCode package is a symlink: ${packageRoot}`);
   if (!stat.isDirectory()) throw new Error(`OpenCode package is not a directory: ${packageRoot}`);
   const manifestPath = join(packageRoot, ".opencode-plugin", "plugin.json");
+  assertPath(packageRoot, manifestPath);
   if (!existsSync(manifestPath)) throw new Error(`OpenCode package has no plugin manifest: ${packageRoot}`);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (manifest.name !== plugin) throw new Error(`OpenCode package belongs to ${manifest.name || "<unknown>"}`);
@@ -374,6 +449,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
   assertPath(home, paths.packageDir);
   const skillsPath = openCodeSkillsPath(home, plugin);
   const owned = ownedOpenCodeCommands(paths.packageDir, plugin);
+  checkPendingOpenCodeCommands(home, plugin);
   const json = readJsonDocument(home, paths.config);
   const jsonc = readJsoncDocument(home, paths.configComments);
   const removed = [];

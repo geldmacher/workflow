@@ -19,7 +19,7 @@
     "deploy:uninstall": "node scripts/local-plugin-deploy.mjs uninstall --opencode-only",
     "release:plugin": "node scripts/plugin-github-release.mjs",
     "release-check": "npm run validate && npm run check:targets && npm test && npm run context-budget && npm run link-check",
-    "install:release": "node skills/install-release/scripts/install-release.mjs"
+    "install:release": "node skills/workflow-install-release/scripts/install-release.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1",

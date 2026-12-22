@@ -1,19 +1,18 @@
 #!/usr/bin/env node
-import { randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PLUGIN_NAME, EXPECTED_REPOSITORY, RELEASE_HOSTS, SCHEMA1_PROVENANCE_NAME, assertSchema1Commitment, assetName, canonicalJson, receiptForProvenance, sha256, supportedProvenanceSchema, unsupportedProvenanceSchemaError, validateProvenance } from "./release-format.mjs";
+import { PLUGIN_NAME, EXPECTED_REPOSITORY, RELEASE_HOSTS, assetName, canonicalJson, receiptForProvenance, sha256, validateProvenance } from "./release-format.mjs";
 import { releaseManifestPath, verifyArchive } from "./release-archive.mjs";
-import { applyOpenCodeChanges, commandSourcesFromEntries, planOpenCodeChanges, rollbackOpenCodeChanges } from "./opencode-config.mjs";
+import { applyOpenCodeChanges, assertUnchanged, atomicWrite, beginOpenCodeSwap, commandSourcesFromEntries, finishOpenCodeRegistration, planOpenCodeChanges, readSharedFile, rollbackOpenCodeChanges } from "./opencode-config.mjs";
 import { assertPath, present, sameTree, marketplaceDocument, defaultRunner, codexList, cacheState, installCodex } from "./codex-install.mjs";
 import { RELEASE_SKILL } from "./plugin.mjs";
 export { marketplaceDocument } from "./codex-install.mjs";
 
 const stableVersion = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const manifestPath = releaseManifestPath;
-const json = (path) => JSON.parse(readFileSync(path, "utf8"));
+const evidenceFiles = (archive) => [archive, "SHA256SUMS", "provenance.json", "RELEASE_NOTES.md"];
 
 function destinationFor(home, host) {
   if (host === "cursor") return join(home, ".cursor", "plugins", "local", PLUGIN_NAME);
@@ -36,56 +35,39 @@ function assertIdentity(provenance, expectedVersion) {
     || receiptForProvenance(provenance) !== provenance.receipt_sha256) throw new Error("Release identity or receipt differs");
 }
 
-function verifySupportedRelease(directory, host, expectedVersion, provenance, checked) {
-  validateProvenance(provenance);
-  assertIdentity(provenance, expectedVersion);
-  if (existsSync(join(directory, "RELEASE_NOTES.md")) &&
-      sha256(checked("RELEASE_NOTES.md")) !== provenance.release_notes_sha256) {
-    throw new Error("RELEASE_NOTES.md differs from provenance");
-  }
-  if (provenance.schema === 2 && existsSync(join(directory, SCHEMA1_PROVENANCE_NAME))) {
-    assertSchema1Commitment({
-      notes: checked("RELEASE_NOTES.md"),
-      schema1Bytes: checked(SCHEMA1_PROVENANCE_NAME),
-      schema2: provenance,
-    });
-  }
-  const archive = assetName(host, provenance.version);
-  const zip = checked(archive);
-  if (sha256(zip) !== provenance.targets[host].archive_sha256) throw new Error("Archive differs from provenance");
-  const entries = verifyArchive(zip, provenance, host);
-  return { provenance, archive, entries, directory, host };
-}
-
 export function verifyRelease(directory, host, expectedVersion) {
   assertHost(host);
-  const sums = regularFile(join(directory, "SHA256SUMS")).toString("utf8").split(/\r?\n/).filter(Boolean);
+  const sums = new Map();
+  for (const line of regularFile(join(directory, "SHA256SUMS")).toString("utf8").split(/\r?\n/)) {
+    if (!line) continue;
+    const match = /^([0-9a-f]{64})  (.+)$/.exec(line);
+    if (!match || sums.has(match[2])) throw new Error("Invalid or duplicate SHA256SUMS entry");
+    sums.set(match[2], match[1]);
+  }
   const checked = (name) => {
-    const matches = sums.map((line) => line.match(/^([0-9a-f]{64})  (.+)$/)).filter((match) => match?.[2] === name);
-    if (matches.length !== 1) throw new Error(`SHA256SUMS must contain exactly one entry for ${name}`);
     const bytes = regularFile(join(directory, name));
-    if (sha256(bytes) !== matches[0][1]) throw new Error(`SHA-256 mismatch for ${name}`);
+    if (sha256(bytes) !== sums.get(name)) throw new Error(`SHA-256 mismatch for ${name}`);
     return bytes;
   };
   const provenance = JSON.parse(checked("provenance.json").toString("utf8"));
-  if (!supportedProvenanceSchema(provenance?.schema)) throw new Error(unsupportedProvenanceSchemaError(provenance?.schema));
-  return verifySupportedRelease(directory, host, expectedVersion, provenance, checked);
-}
-
-export function materializeSchema1View(directory, host, destination) {
-  assertHost(host);
-  if (host === "opencode") throw new Error("schema-1 provenance has no OpenCode target");
-  if (existsSync(destination)) throw new Error("schema-1 view destination already exists");
-  const verified = verifyRelease(directory, host);
-  const schema1Path = join(directory, SCHEMA1_PROVENANCE_NAME);
-  if (!existsSync(schema1Path)) throw new Error(`release is missing ${SCHEMA1_PROVENANCE_NAME}`);
-  const schema1Bytes = readFileSync(schema1Path);
-  const archiveBytes = readFileSync(join(directory, verified.archive));
-  mkdirSync(destination);
-  writeFileSync(join(destination, verified.archive), archiveBytes, { flag: "wx" });
-  writeFileSync(join(destination, "provenance.json"), schema1Bytes, { flag: "wx" });
-  writeFileSync(join(destination, "SHA256SUMS"), `${sha256(archiveBytes)}  ${verified.archive}\n${sha256(schema1Bytes)}  provenance.json\n`, { flag: "wx" });
-  return destination;
+  validateProvenance(provenance);
+  assertIdentity(provenance, expectedVersion);
+  if (sums.size !== provenance.published_assets.length - 1) {
+    throw new Error("SHA256SUMS inventory differs from the release");
+  }
+  // The checksum file covers all hosts even when only one archive was downloaded.
+  for (const target of Object.values(provenance.targets)) {
+    if (sums.get(target.archive) !== target.archive_sha256) {
+      throw new Error(`SHA256SUMS differs from provenance for ${target.archive}`);
+    }
+  }
+  if (sha256(checked("RELEASE_NOTES.md")) !== provenance.release_notes_sha256) {
+    throw new Error("RELEASE_NOTES.md differs from provenance");
+  }
+  const archive = provenance.targets[host].archive;
+  const zip = checked(archive);
+  const entries = verifyArchive(zip, provenance, host);
+  return { provenance, archive, entries, directory, host };
 }
 
 async function downloadBytes(url, limit, fetcher) {
@@ -111,7 +93,7 @@ export async function downloadLatest(directory, host, fetcher = fetch) {
   const version = release.tag_name?.slice(1);
   if (release.draft !== false || release.prerelease !== false || !stableVersion.test(version ?? "")
     || release.tag_name !== `v${version}` || !Array.isArray(release.assets)) throw new Error("GitHub latest must identify a published stable release");
-  const names = [assetName(host, version), "SHA256SUMS", "provenance.json"];
+  const names = [assetName(host, version), "SHA256SUMS", "provenance.json", "RELEASE_NOTES.md"];
   const listed = (name) => release.assets.filter((asset) => asset.name === name);
   const downloadAsset = async (name) => {
     const matches = listed(name);
@@ -121,30 +103,18 @@ export async function downloadLatest(directory, host, fetcher = fetch) {
     writeFileSync(join(directory, name), bytes, { flag: "wx" });
   };
   for (const name of names) await downloadAsset(name);
-  if (listed(SCHEMA1_PROVENANCE_NAME).length) await downloadAsset(SCHEMA1_PROVENANCE_NAME);
-  if (listed("RELEASE_NOTES.md").length || listed(SCHEMA1_PROVENANCE_NAME).length) await downloadAsset("RELEASE_NOTES.md");
   return verifyRelease(directory, host, version);
 }
 
-function atomicWrite(path, bytes) {
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try { writeFileSync(temporary, bytes, { flag: "wx" }); renameSync(temporary, path); }
-  finally { rmSync(temporary, { force: true }); }
-}
-
-function sameFile(path, bytes) {
-  return bytes === null ? !present(path) : present(path) && regularFile(path).equals(bytes);
-}
-
 function newer(installed, selected) {
-  const a = installed.split(/[.+-]/).slice(0, 3).map(BigInt);
+  const a = installed.split(".").map(BigInt);
   const b = selected.split(".").map(BigInt);
   for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
   return false;
 }
 
 export function installRelease(release, {
-  home = homedir(), codexHome, codexBinary = "codex", dryRun = false, replaceExisting = false,
+  home = homedir(), codexHome, codexBinary = "codex", dryRun = false,
   archiveSha256, confirmLocalSource = false, runner = defaultRunner, env = process.env,
 } = {}) {
   const { host, provenance, entries } = release;
@@ -179,6 +149,27 @@ export function installRelease(release, {
   const marketplacePath = join(home, ".agents", "plugins", "marketplace.json");
   for (const path of [destination, state, lock, ...(host === "codex" ? [marketplacePath] : [])]) assertPath(home, path);
   if (present(lock)) throw new Error(`Another installation or interrupted run owns ${lock}; inspect it before retrying`);
+  function checkInstallation() {
+    try {
+      if (!present(destination) && !present(state)) return null;
+      if (!present(destination) || !present(state)) throw new Error("Incomplete installation or missing evidence");
+      const manifest = join(destination, manifestPath(host));
+      assertPath(home, manifest);
+      const old = JSON.parse(regularFile(manifest));
+      if (old.name !== PLUGIN_NAME || !stableVersion.test(old.version)) throw new Error("Unrecognized installation or local build");
+      const prior = verifyRelease(state, host, old.version);
+      if (readdirSync(state).some((name) => !evidenceFiles(prior.archive).includes(name))) {
+        throw new Error("Unexpected files in the release evidence directory");
+      }
+      if (!sameTree(destination, prior.entries)) throw new Error("Installed files were locally modified");
+      if (old.version === provenance.version && prior.provenance.receipt_sha256 !== provenance.receipt_sha256) {
+        throw new Error("Release changed at the same version");
+      }
+      return old.version;
+    } catch (error) {
+      throw new Error(`${error.message}. Inspect ${destination} and ${state}. See the release notes or docs/installation.md for a one-time clean reinstall.`);
+    }
+  }
   let locked = false;
   let stage;
   let sourceReplaced = false;
@@ -191,61 +182,52 @@ export function installRelease(release, {
   let opencodePlan = null;
   const opencodeApplied = {};
   try {
+    const previousVersion = checkInstallation();
+    if (previousVersion && newer(previousVersion, provenance.version)) {
+      throw new Error(`Installed version ${previousVersion} is newer. Downgrades are unsupported. Choose a current release.`);
+    }
     if (!dryRun) {
       mkdirSync(parent, { recursive: true });
       mkdirSync(lock);
       locked = true;
       writeFileSync(join(lock, "owner.json"), canonicalJson({ pid: process.pid, version: provenance.version, host }));
     }
-    const exists = present(destination);
-    const matches = exists && sameTree(destination, entries);
-    let replacementReason = null;
-    let previousVersion = null;
-    if (exists) {
-      const old = json(join(destination, manifestPath(host)));
-      previousVersion = old.version;
-      if (old.name !== PLUGIN_NAME || !/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(old.version ?? "")) throw new Error(`Existing directory is not a recognized ${PLUGIN_NAME} installation`);
-      if (!matches && !replaceExisting) {
-        if (old.version.includes("+local.")) replacementReason = "Existing installation is a local build";
-        else if (newer(old.version, provenance.version)) replacementReason = "Installed version is newer";
-        else if (!present(state)) replacementReason = "Existing installation has no retained release evidence";
-        else {
-          const prior = verifyRelease(state, host, old.version);
-          if (!sameTree(destination, prior.entries)) replacementReason = "Installed files were locally modified";
-        }
-        if (replacementReason && !dryRun) throw new Error(`${replacementReason}; preview and explicitly approve --replace-existing`);
-      }
-    } else if (present(state)) throw new Error("Release evidence exists without its installation; inspect interrupted state before retrying");
+    const exists = previousVersion !== null;
+    const matches = previousVersion === provenance.version;
     let installed;
     let cache = null;
     if (host === "codex") {
-      original = present(marketplacePath) ? regularFile(marketplacePath) : null;
-      marketplace = marketplaceDocument(original, `./.codex/plugins/${PLUGIN_NAME}`);
+      original = readSharedFile(home, marketplacePath);
+      marketplace = marketplaceDocument(original.bytes, `./.codex/plugins/${PLUGIN_NAME}`);
+      marketplace.mode = original.mode ?? 0o600;
       installed = codexList(codexBinary, runner, codexEnv);
+      if (!installed && !dryRun && !confirmLocalSource) {
+        throw new Error("Codex CLI is unavailable. Confirm removal of competing registrations in Plugins Directory before adding --confirm-local-source");
+      }
       if (installed) cache = cacheState(installed, marketplace.name, destination, codexHome, { version: provenance.version, entries });
     }
-    const marketplaceChange = marketplace && !sameFile(marketplacePath, marketplace.bytes);
+    const marketplaceChange = marketplace && !original.bytes?.equals(marketplace.bytes);
     if (host === "opencode") {
       opencodePlan = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
     }
-    const opencodeChange = Boolean(opencodePlan && (opencodePlan.config.change || opencodePlan.commands.change));
+    const opencodeChange = Boolean(opencodePlan && (opencodePlan.config.change || opencodePlan.commands.change || opencodePlan.pending));
     const report = {
       plugin: PLUGIN_NAME, host, version: provenance.version, previous_version: previousVersion, tag: provenance.tag,
       repository: EXPECTED_REPOSITORY, destination, dry_run: dryRun,
-      archive_sha256: archiveHash, local_source_confirmation_required: dryRun && host === "cursor",
+      archive_sha256: archiveHash, local_source_confirmation_required: dryRun && (host === "cursor" || (host === "codex" && !installed)),
       source_changed: !matches, marketplace_changed: Boolean(marketplaceChange),
       opencode_config_changed: Boolean(opencodePlan?.config.change),
       opencode_commands_changed: Boolean(opencodePlan?.commands.change),
       native_installation: host === "codex" ? cache?.current ? "verified" : "pending" : "not_applicable",
-      activation: "unverified", replacement_requires_approval: replacementReason,
+      activation: "unverified",
     };
     if (dryRun) {
       const instructions = ["Apply from this release directory with --archive-sha256 set to the preview's archive_sha256."];
       if (host === "cursor") {
         instructions.push("Check Customize and disable any active Marketplace copy before adding --confirm-local-source.");
       }
-      if (replacementReason) {
-        instructions.push("Ask the user to approve replacing this installation before adding --replace-existing.");
+      if (host === "codex" && !installed) {
+        instructions.push("Codex CLI is unavailable. Confirm removal of competing registrations in Plugins Directory before adding --confirm-local-source.");
       }
       return { ...report, status: "preview", next_step: instructions.join(" ") };
     }
@@ -262,24 +244,25 @@ export function installRelease(release, {
       if (!sameTree(payload, entries)) throw new Error("Staged installation differs from release");
       const evidence = join(stage, "release");
       mkdirSync(evidence);
-      for (const name of [release.archive, "SHA256SUMS", "provenance.json", "RELEASE_NOTES.md", SCHEMA1_PROVENANCE_NAME]) {
+      for (const name of evidenceFiles(release.archive)) {
         const source = join(release.directory, name);
-        if (existsSync(source)) cpSync(source, join(evidence, name), { errorOnExist: true, force: false });
+        cpSync(source, join(evidence, name), { errorOnExist: true, force: false });
       }
       const stagedRelease = verifyRelease(evidence, host, provenance.version);
       if (stagedRelease.provenance.receipt_sha256 !== provenance.receipt_sha256) {
         throw new Error("Release files changed during staging; preview the release again");
       }
+      if (checkInstallation() !== previousVersion) throw new Error("Installation changed during staging");
       if (!matches) {
+        if (opencodePlan) beginOpenCodeSwap(opencodePlan);
         if (exists) { rmSync(destination, { recursive: true, force: true }); previousPluginRemoved = true; }
         renameSync(payload, destination); sourceReplaced = true;
         if (present(state)) rmSync(state, { recursive: true, force: true });
         renameSync(evidence, state); evidenceReplaced = true;
       }
       if (marketplaceChange) {
-        if (!sameFile(marketplacePath, original)) throw new Error("Marketplace changed concurrently");
-        mkdirSync(dirname(marketplacePath), { recursive: true });
-        atomicWrite(marketplacePath, marketplace.bytes); marketplaceWritten = true;
+        atomicWrite(home, marketplacePath, marketplace.bytes, original);
+        marketplaceWritten = true;
       }
     }
     if (opencodeChange) applyOpenCodeChanges(opencodePlan, opencodeApplied);
@@ -288,10 +271,11 @@ export function installRelease(release, {
       nativeAttempted = true;
     }
     if (!sameTree(destination, entries)) throw new Error("Installed files differ from release");
-    if (marketplace && !sameFile(marketplacePath, marketplace.bytes)) throw new Error("Marketplace changed during installation");
+    if (marketplace) assertUnchanged(home, marketplacePath, marketplace);
     if (host === "opencode") {
       const verified = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
       if (verified.config.change || verified.commands.change) throw new Error("OpenCode registration failed post-install verification");
+      finishOpenCodeRegistration(opencodePlan);
     }
     const status = host === "codex" && !cache?.current ? "prepared" : "installed";
     const noOp = matches && !marketplaceChange && !opencodeChange && (host !== "codex" || Boolean(cache?.current && !nativeAttempted));
@@ -311,10 +295,20 @@ export function installRelease(release, {
   } catch (error) {
     nativeAttempted ||= error.nativeAttempted === true;
     const recovery = [];
-    const attempt = (label, fn) => { try { fn(); } catch (failure) { recovery.push(`${label}: ${failure.message}`); } };
+    const attempt = (label, action) => {
+      try {
+        action();
+      } catch (failure) {
+        const errors = failure instanceof AggregateError ? failure.errors : [failure];
+        for (const error of errors) recovery.push(`${label}: ${error.message}`);
+      }
+    };
     if (marketplaceWritten) attempt("restore marketplace from memory", () => {
-      if (!sameFile(marketplacePath, marketplace.bytes)) throw new Error("Concurrent marketplace change preserved; restore manually");
-      if (original) atomicWrite(marketplacePath, original); else rmSync(marketplacePath);
+      if (original.bytes !== null) atomicWrite(home, marketplacePath, original.bytes, marketplace);
+      else {
+        assertUnchanged(home, marketplacePath, marketplace);
+        rmSync(marketplacePath);
+      }
     });
     if (opencodeApplied.writes?.length) attempt("restore opencode registration from memory", () => {
       rollbackOpenCodeChanges(opencodeApplied, { home, plugin: PLUGIN_NAME });
@@ -329,9 +323,9 @@ export function installRelease(release, {
       recovery_errors: recovery,
       native_installation: nativeAttempted ? "unverified_after_failure" : "not_changed",
       next_step: directoryChanged
-        ? `The plugin directory was replaced and the previous copy was not retained. Reinstall an older GitHub release to recover it.${nativeAttempted ? " Native installation is unverified; reinstall through the native host and verify its cache. Do not delete caches manually." : ""}`
+        ? `The plugin directory was replaced and the previous copy was not retained. Inspect ${destination} and ${state} and reinstall the current release following docs/installation.md.${nativeAttempted ? " Native installation is unverified; reinstall through the native host and verify its cache. Do not delete caches manually." : ""}`
         : nativeAttempted
-          ? "The previous installation was left in place. Native installation is unverified. Reinstall an older GitHub release if that cache must change, and do not delete caches manually."
+          ? "The previous installation was left in place. Native installation is unverified. Retry the current release and verify the cache without deleting it manually."
           : "The previous installation was left in place. Resolve the reported conflict or prerequisite before retrying.",
     };
     throw Object.assign(new Error(error.message), { result });
@@ -341,7 +335,7 @@ export function installRelease(release, {
   }
 }
 
-export async function main(args, { previewDownloadedRelease = false } = {}) {
+export async function main(args) {
   const options = {};
   let releaseDirectory;
   let downloadDirectory;
@@ -351,11 +345,10 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--help") {
-      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256 [--replace-existing]\nAdd --confirm-local-source for Grok Build after checking Customize for an active Marketplace copy.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
+      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256\nIf preview requires --confirm-local-source, disable competing copies in Grok Build Customize or confirm removal in Codex Plugins Directory.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
       return;
     }
     if (arg === "--dry-run") options.dryRun = true;
-    else if (arg === "--replace-existing") options.replaceExisting = true;
     else if (arg === "--confirm-local-source") options.confirmLocalSource = true;
     else if (arg === "--release-dir" || arg === "--download-dir" || values[arg]) {
       const value = args[++i];
@@ -370,19 +363,16 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
     } else throw new Error(`Unsupported argument: ${arg}`);
   }
   assertHost(options.host);
-  if (options.replaceExisting && (!releaseDirectory || options.dryRun)) {
-    throw new Error("--replace-existing requires the retained --release-dir after preview and approval");
-  }
-  if (options.confirmLocalSource && options.host !== "cursor") throw new Error("--confirm-local-source is only for Grok Build");
+  if (options.confirmLocalSource && options.host === "opencode") throw new Error("--confirm-local-source cannot override OpenCode registration checks");
   if (Boolean(downloadDirectory) && Boolean(releaseDirectory)) throw new Error("Choose a single release directory");
   if (!downloadDirectory && !options.dryRun && !releaseDirectory) throw new Error("Use --release-dir with the archive hash from a preview");
   if (Number(process.versions.node.split(".")[0]) < 22) throw new Error("Node.js 22 or newer is required");
   if (downloadDirectory) {
-    if (releaseDirectory || options.dryRun || options.replaceExisting || options.archiveSha256 || options.confirmLocalSource) throw new Error("--download-dir cannot be combined with preview or apply options");
+    if (releaseDirectory || options.dryRun || options.archiveSha256 || options.confirmLocalSource) throw new Error("--download-dir cannot be combined with preview or apply options");
     mkdirSync(downloadDirectory);
     try {
       const release = await downloadLatest(downloadDirectory, options.host);
-      const result = previewDownloadedRelease ? installRelease(release, { ...options, dryRun: true }) : {
+      const result = {
         status: "downloaded_and_verified", version: release.provenance.version,
         archive_sha256: release.provenance.targets[options.host].archive_sha256,
         host: options.host, directory: downloadDirectory,
@@ -399,7 +389,7 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
   } finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && process.argv[1] !== "-" && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => {
     process.stderr.write(canonicalJson(error.result ?? { status: "failed", error: error.message }));
     process.exitCode = 1;

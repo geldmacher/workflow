@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 
 export const defaultRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-export const publicSkills = ["auto-work", "correct-work", "engineering-work", "explain-work", "implement-work", "install-release", "learn-from-work", "maintain-workflow", "plan-work", "review-work", "setup-workflow", "verification-work", "work-status", "workflow-doctor"];
+export const publicSkills = ["auto-work", "correct-work", "engineering-work", "explain-work", "implement-work", "workflow-install-release", "learn-from-work", "maintain-workflow", "plan-work", "review-work", "setup-workflow", "verification-work", "work-status", "workflow-doctor"];
 export const hostSkills = () => publicSkills;
 // OpenCode 2.1.2 (npm @opencode/cli). opencode-ai latest remains the 1.x line and is not a target.
 export const OPENCODE_COMPATIBILITY = "2.1.2";
@@ -95,7 +95,7 @@ export function packageEntries(root, host) {
   for (const name of packageDocs) add(name, name, "doc");
   for (const name of hostSkills(host)) {
     add(`skills/${name}/SKILL.md`, `skills/${name}/SKILL.md`, "skill");
-    if (name === "install-release") add(`skills/${name}/scripts`);
+    if (name === "workflow-install-release") add(`skills/${name}/scripts`);
     const references = `skills/${name}/references`;
     if (existsSync(join(root, references))) {
       add(references, references, "copy", (path) =>
@@ -120,7 +120,7 @@ function prepareHost(root, host, version) {
     if (entry.kind === "doc") content = content.replace(excludedDocPattern, `$1${repositoryDocsBase}/$2$3`);
     if (entry.kind === "skill") {
       const instruction = hostInstruction(host, entry.target.split(sep)[1]);
-      if (entry.target === join("skills", "install-release", "SKILL.md") && (host === "cursor" || host === "opencode")) {
+      if (entry.target === join("skills", "workflow-install-release", "SKILL.md") && (host === "cursor" || host === "opencode")) {
         content = content.replace(/^---\r?\n/, "---\ndisable-model-invocation: true\n");
       }
       if (instruction) content = `${content.trimEnd()}\n\n${instruction}\n`;
