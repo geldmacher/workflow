@@ -120,25 +120,32 @@ test("phase handoffs name skills available in the receiving host package", () =>
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("methodology provenance stays in the repository while license notices and package docs remain intact", () => {
+test("non-runtime docs and README stay in the repository while license notices and runtime installation guide remain intact", () => {
   const parent = temp();
   try {
     const root = sourceFixture(parent);
     const provenance = "docs/methodology-sources.md";
     assert.match(readFileSync(join(root, provenance), "utf8"), /pstack[\s\S]*71ed0d1076fec562c1b74ee353121a8d00f75382/);
     const notice = readFileSync(join(root, "THIRD_PARTY_NOTICES.md"), "utf8");
+    const licenseFile = readFileSync(join(root, "LICENSE"), "utf8");
     const license = notice.slice(notice.indexOf("MIT License\n"));
     assert.equal(createHash("sha256").update(license).digest("hex"), "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e");
     writeFileSync(join(root, "docs/future-methodology.md"), "# Repository methodology\n\nPonytail\n");
+    const expectedInstallation = readFileSync(join(root, "docs/installation.md"), "utf8")
+      .replaceAll("(manual-workflow.md)", "(https://github.com/geldmacher/workflow/blob/main/docs/manual-workflow.md)")
+      .replaceAll("(auto-work.md)", "(https://github.com/geldmacher/workflow/blob/main/docs/auto-work.md)");
     const built = buildPluginTargets(join(parent, "packages"), root);
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
       const packageRoot = built[host].path;
       assert.equal(existsSync(join(packageRoot, provenance)), false);
       assert.equal(existsSync(join(packageRoot, "docs/future-methodology.md")), false);
-      assert.equal(readFileSync(join(packageRoot, "THIRD_PARTY_NOTICES.md"), "utf8"), notice);
-      for (const name of ["auto-work.md", "project-improvement.md", "behavior-validation.md", "installation.md", "manual-workflow.md", "release-checklist.md"]) {
-        assert.deepEqual(readFileSync(join(packageRoot, "docs", name)), readFileSync(join(root, "docs", name)));
+      assert.equal(existsSync(join(packageRoot, "README.md")), false);
+      for (const name of ["auto-work.md", "project-improvement.md", "behavior-validation.md", "manual-workflow.md", "release-checklist.md"]) {
+        assert.equal(existsSync(join(packageRoot, "docs", name)), false, `${host} should exclude docs/${name}`);
       }
+      assert.equal(readFileSync(join(packageRoot, "LICENSE"), "utf8"), licenseFile);
+      assert.equal(readFileSync(join(packageRoot, "THIRD_PARTY_NOTICES.md"), "utf8"), notice);
+      assert.equal(readFileSync(join(packageRoot, "docs/installation.md"), "utf8"), expectedInstallation);
       for (const path of files(packageRoot).filter((path) => /\.mdc?$/.test(path))) {
         if (relative(packageRoot, path) === "THIRD_PARTY_NOTICES.md") continue;
         assert.doesNotMatch(readFileSync(path, "utf8"), /pstack|ponytail|methodology[\s_-]+sources|source influence|adapted from/i, path);
@@ -262,19 +269,19 @@ test("invalid sources do not remove the previous generated package", () => {
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
-test("an external README symlink is rejected without replacing any host package", () => {
+test("an external LICENSE symlink is rejected without replacing any host package", () => {
   const parent = temp();
   try {
     const root = sourceFixture(parent);
     const destination = join(parent, "packages");
     const before = buildPluginTargets(destination, root);
-    const external = join(parent, "external.md");
-    writeFileSync(external, "# Outside the source repository\n");
-    rmSync(join(root, "README.md"));
-    symlinkSync(external, join(root, "README.md"));
+    const external = join(parent, "external.txt");
+    writeFileSync(external, "Outside the source repository\n");
+    rmSync(join(root, "LICENSE"));
+    symlinkSync(external, join(root, "LICENSE"));
     assert.throws(() => buildPluginTargets(destination, root), /symlink/);
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) assert.equal(contentDigest(before[host].path), before[host].hash);
-    assert.equal(readFileSync(external, "utf8"), "# Outside the source repository\n");
+    assert.equal(readFileSync(external, "utf8"), "Outside the source repository\n");
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
@@ -325,13 +332,17 @@ test("validation rejects runtime registration, missing links, and malformed disc
 });
 
 
-test("target inventories reject extra and missing files and ship only the referenced logo", () => {
+test("target inventories reject extra and missing files and ship only manifest-referenced logos", () => {
   const parent = temp();
   try {
     const built = buildPluginTargets(parent);
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
       const root = built[host].path;
-      assert.deepEqual(files(join(root, "assets")).map(path => relative(root, path)), ["assets/logo.svg"]);
+      if (host === "cursor" || host === "codex") {
+        assert.deepEqual(files(join(root, "assets")).map(path => relative(root, path)), ["assets/logo.svg"]);
+      } else {
+        assert.equal(existsSync(join(root, "assets")), false, `${host} should omit unreferenced assets`);
+      }
       assert.equal(existsSync(join(root, "release-surface.json")), false);
       writeFileSync(join(root, "extra.md"), "unexpected\n");
       assert.ok(validateTarget(root, host, built.version).some(message => message.includes("exact package contents")));

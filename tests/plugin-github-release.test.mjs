@@ -1017,9 +1017,9 @@ test("target inspection rejects development paths, symlinks, and recognizable se
     writeFileSync(join(cursor, "tests", "fixture.txt"), "development\n");
     assert.throws(() => inspectReleaseTarget(cursor, "cursor", version), /development path/);
     rmSync(join(cursor, "tests"), { recursive: true });
-    symlinkSync("README.md", join(cursor, "readme-link"));
+    symlinkSync("LICENSE", join(cursor, "license-link"));
     assert.throws(() => inspectReleaseTarget(cursor, "cursor", version), /symlink/);
-    rmSync(join(cursor, "readme-link"));
+    rmSync(join(cursor, "license-link"));
     writeFileSync(join(cursor, "secret.txt"), `${"ghp_"}${"abcdefghijklmnopqrstuvwxyz123456"}\n`);
     assert.throws(() => inspectReleaseTarget(cursor, "cursor", version), /recognizable secret material/);
   } finally {
