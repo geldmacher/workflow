@@ -177,10 +177,15 @@ test("packaged release installer supports preview, install, update and rollback 
 
       if (host === "codex") {
         const state = join(home, "installed.json");
-        writeFileSync(state, canonicalJson([{ name: plugin, pluginId: plugin + "@geldmacher-marketplace" }]));
-        const conflict = cli(firstScript, temporary, [...hostArgs, "--release-dir", original, "--dry-run"]);
-        assert.notEqual(conflict.status, 0);
-        assert.match(conflict.stderr, /another marketplace/);
+        for (const enabled of [true, false]) {
+          const installed = [{ name: plugin, pluginId: plugin + "@geldmacher-marketplace", enabled }];
+          writeFileSync(state, canonicalJson(installed));
+          const conflict = cli(firstScript, temporary, [...hostArgs, "--release-dir", original, "--dry-run"]);
+          assert.notEqual(conflict.status, 0);
+          assert.match(conflict.stderr, /another marketplace.*codex plugin remove/);
+          assert.deepEqual(json(state), installed);
+          assert.equal(existsSync(join(home, ".agents", "plugins", "marketplace.json")), false);
+        }
         rmSync(state);
       }
       const preview = run(firstScript, original, "--dry-run");

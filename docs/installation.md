@@ -12,7 +12,11 @@ Start a fresh session and confirm the selected source, version and `plan-work` s
 
 ## Upgrading from older installs
 
-Keep one active copy. Switching to the Marketplace requires first disabling the direct copy. Check the personal plugin in Codex, local imports in Grok Build and the local skill path and commands in OpenCode. Switching to a GitHub release requires first disabling or removing the Marketplace registration for this plugin. Verify that change in the host before continuing. Preserve unrelated plugins, shared configuration, hook trust and local edits.
+Keep one active copy. Verify the source change in the host before continuing. Preserve unrelated plugins, shared configuration, hook trust and local edits.
+
+- **Codex** — Use `codex plugin list --json` to identify the installed ID. Remove just that registration with `codex plugin remove geldmacher-workflow@<marketplace>` using the actual marketplace name. Disabling it leaves the registration in place. Confirm the old ID is absent before switching in either direction.
+- **Grok Build** — Disable the competing local import or Marketplace copy in Customize.
+- **OpenCode** — Before switching to the Marketplace, unregister only this plugin's local skills path and owned commands. Before a direct installation, remove its Marketplace registration. Stop if ownership is unclear.
 
 If `.geldmacher-workflow.release` exists beside a missing direct installation, stop and inspect the interrupted state. Keep the evidence for recovery. Never merge versions or edit a host cache by hand.
 
@@ -33,7 +37,7 @@ npm run install:release -- --host cursor --release-dir "$release_dir" --dry-run
 npm run install:release -- --host cursor --release-dir "$release_dir" --archive-sha256 "$archive_sha256" --confirm-local-source
 ```
 
-Add `--confirm-local-source` only when the preview requires it. Check Customize in Grok Build or Plugins Directory if the Codex CLI is unavailable. Disable any competing copy first. For OpenCode and Codex with the CLI, omit that flag. If the files change, preview them again.
+Add `--confirm-local-source` only when the preview requires it. Disable competing copies in Grok Build Customize. If the Codex CLI is unavailable, confirm in Plugins Directory that the competing registration has been removed. For OpenCode and Codex with the CLI, omit that flag. If the files change, preview them again.
 
 ## Roll back a direct installation
 

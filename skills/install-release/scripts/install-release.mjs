@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,6 +72,26 @@ export function verifyRelease(directory, host, expectedVersion) {
   if (!supportedProvenanceSchema(provenance?.schema)) throw new Error(unsupportedProvenanceSchemaError(provenance?.schema));
   return verifySupportedRelease(directory, host, expectedVersion, provenance, checked,
     existsSync(join(directory, SCHEMA1_PROVENANCE_NAME)) || sums.some((line) => line.endsWith("  " + SCHEMA1_PROVENANCE_NAME)));
+}
+
+// Some installed readers retained only the archive, checksums and primary receipt.
+// Complete those records only from a fully verified, identical reinstallation.
+function missingEvidence(state, release, version, matches) {
+  const sums = regularFile(join(state, "SHA256SUMS"));
+  if (!sums.toString("utf8").split(/\r?\n/).some((line) => line.endsWith("  " + SCHEMA1_PROVENANCE_NAME))) return [];
+  const extras = ["RELEASE_NOTES.md", SCHEMA1_PROVENANCE_NAME];
+  const missing = extras.filter((name) => !present(join(state, name)));
+  if (!missing.length) return [];
+  if (!matches || version !== release.provenance.version) {
+    throw new Error(`Incomplete retained evidence for v${version}. Preview and reapply the complete v${version} release for this host to restore ${missing.join(", ")} before updating.`);
+  }
+  for (const name of [release.archive, "SHA256SUMS", "provenance.json", ...extras]) {
+    const verified = regularFile(join(release.directory, name));
+    if (!missing.includes(name) && !regularFile(join(state, name)).equals(verified)) {
+      throw new Error(`Retained ${name} differs from the verified release. Inspect the installation before continuing.`);
+    }
+  }
+  return missing;
 }
 
 async function downloadBytes(url, limit, fetcher) {
@@ -187,10 +207,14 @@ export function installRelease(release, {
     const matches = exists && sameTree(destination, entries);
     let replacementReason = null;
     let previousVersion = null;
+    let restore = [];
     if (exists) {
       const old = json(join(destination, manifestPath(host)));
       previousVersion = old.version;
       if (old.name !== PLUGIN_NAME || !/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(old.version ?? "")) throw new Error(`Existing directory is not a recognized ${PLUGIN_NAME} installation`);
+      if (present(state) && !old.version.includes("+local.")) {
+        restore = missingEvidence(state, release, old.version, matches);
+      }
       if (!matches && !replaceExisting) {
         if (old.version.includes("+local.")) replacementReason = "Existing installation is a local build";
         else if (newer(old.version, provenance.version)) replacementReason = "Installed version is newer";
@@ -209,7 +233,7 @@ export function installRelease(release, {
       marketplace = marketplaceDocument(original, `./.codex/plugins/${PLUGIN_NAME}`);
       installed = codexList(codexBinary, runner, codexEnv);
       if (!installed && !dryRun && !confirmLocalSource) {
-        throw new Error("Codex CLI is unavailable. Check Plugins Directory and disable any competing copy before adding --confirm-local-source");
+        throw new Error("Codex CLI is unavailable. Confirm removal of competing registrations in Plugins Directory before adding --confirm-local-source");
       }
       if (installed) cache = cacheState(installed, marketplace.name, destination, codexHome, { version: provenance.version, entries });
     }
@@ -222,7 +246,7 @@ export function installRelease(release, {
       plugin: PLUGIN_NAME, host, version: provenance.version, previous_version: previousVersion, tag: provenance.tag,
       repository: EXPECTED_REPOSITORY, destination, dry_run: dryRun,
       archive_sha256: archiveHash, local_source_confirmation_required: dryRun && (host === "cursor" || (host === "codex" && !installed)),
-      source_changed: !matches, marketplace_changed: Boolean(marketplaceChange),
+      evidence_to_restore: restore, source_changed: !matches, marketplace_changed: Boolean(marketplaceChange),
       opencode_config_changed: Boolean(opencodePlan?.config.change),
       opencode_commands_changed: Boolean(opencodePlan?.commands.change),
       native_installation: host === "codex" ? cache?.current ? "verified" : "pending" : "not_applicable",
@@ -234,14 +258,15 @@ export function installRelease(release, {
         instructions.push("Check Customize and disable any active Marketplace copy before adding --confirm-local-source.");
       }
       if (host === "codex" && !installed) {
-        instructions.push("Codex CLI is unavailable. Check Plugins Directory and disable any competing copy before adding --confirm-local-source.");
+        instructions.push("Codex CLI is unavailable. Confirm removal of competing registrations in Plugins Directory before adding --confirm-local-source.");
       }
+      if (restore.length) instructions.push(`Restore only the missing release evidence: ${restore.join(", ")}.`);
       if (replacementReason) {
         instructions.push("Ask the user to approve replacing this installation before adding --replace-existing.");
       }
       return { ...report, status: "preview", next_step: instructions.join(" ") };
     }
-    if (!matches || marketplaceChange || opencodeChange) {
+    if (!matches || restore.length || marketplaceChange || opencodeChange) {
       stage = mkdtempSync(join(parent, `.${PLUGIN_NAME}.stage-`));
       const payload = join(stage, "plugin");
       mkdirSync(payload);
@@ -261,6 +286,15 @@ export function installRelease(release, {
       const stagedRelease = verifyRelease(evidence, host, provenance.version);
       if (stagedRelease.provenance.receipt_sha256 !== provenance.receipt_sha256) {
         throw new Error("Release files changed during staging; preview the release again");
+      }
+      if (restore.length) {
+        if (!sameTree(destination, entries) ||
+            canonicalJson(missingEvidence(state, stagedRelease, previousVersion, true)) !== canonicalJson(restore)) {
+          throw new Error("Installation changed during evidence recovery. Preview it again.");
+        }
+        // Linking verified staged files is exclusive and never replaces an existing record.
+        for (const name of restore) linkSync(join(evidence, name), join(state, name));
+        verifyRelease(state, host, previousVersion);
       }
       if (!matches) {
         if (exists) { rmSync(destination, { recursive: true, force: true }); previousPluginRemoved = true; }
@@ -286,7 +320,7 @@ export function installRelease(release, {
       if (verified.config.change || verified.commands.change) throw new Error("OpenCode registration failed post-install verification");
     }
     const status = host === "codex" && !cache?.current ? "prepared" : "installed";
-    const noOp = matches && !marketplaceChange && !opencodeChange && (host !== "codex" || Boolean(cache?.current && !nativeAttempted));
+    const noOp = matches && !restore.length && !marketplaceChange && !opencodeChange && (host !== "codex" || Boolean(cache?.current && !nativeAttempted));
     return {
       ...report, status, no_op: noOp,
       native_installation: host === "codex" ? cache?.current ? "verified" : "manual_action_required" : "not_applicable",
@@ -343,7 +377,7 @@ export async function main(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--help") {
-      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256 [--replace-existing]\nIf preview requires --confirm-local-source, check Grok Build Customize or Codex Plugins Directory and disable any competing copy first.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
+      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256 [--replace-existing]\nIf preview requires --confirm-local-source, disable competing copies in Grok Build Customize or confirm removal in Codex Plugins Directory.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
       return;
     }
     if (arg === "--dry-run") options.dryRun = true;

@@ -1296,4 +1296,40 @@ test("preparation and separate publication stop at either failed release check",
       assert.deepEqual(seen, checks.slice(0, checks.indexOf(fail) + 1));
     }
   }
+  const rejectCommit = (command, args, settings) => {
+    assert.notEqual(command, "gh");
+    if (command === "npm") return { status: 0, stdout: "", stderr: "" };
+    if (args[0] === "diff-tree" && args.includes("--check")) {
+      assert.ok(args.includes(prepared.provenance.source.commit_sha));
+      return { status: 2, stdout: "invalid release commit", stderr: "" };
+    }
+    return run(command, args, settings);
+  };
+  assert.throws(() => publishRelease(prepared.receipt, { ...options, runner: rejectCommit }), /invalid release commit/);
+});
+
+test("release rejects whitespace in new, already staged and committed files", (t) => {
+  const item = repositoryFixture();
+  t.after(() => rmSync(item.fixtureRoot, { recursive: true, force: true }));
+  const root = item.repository;
+  const options = {
+    root, releaseRoot: join(item.fixtureRoot, "releases"), targetBuilder,
+    runner: completeReleaseRunner(item).runner,
+    releaseGate: () => ({ command: "npm run release-check", result: "passed" }),
+  };
+  const head = git(root, "rev-parse", "HEAD");
+  const path = join(root, "new-file.txt");
+  writeFileSync(path, "invalid trailing space \n");
+  for (const staged of [false, true]) {
+    if (staged) git(root, "add", "new-file.txt");
+    const status = git(root, "status", "--porcelain");
+    const index = git(root, "write-tree");
+    assert.throws(() => completeRelease(options), /diff --cached --check.*failed/);
+    assert.equal(git(root, "rev-parse", "HEAD"), head);
+    assert.equal(git(root, "status", "--porcelain"), status);
+    assert.equal(git(root, "write-tree"), index);
+    assert.equal(readFileSync(path, "utf8"), "invalid trailing space \n");
+  }
+  git(root, "commit", "--quiet", "-m", "Whitespace in release commit");
+  assert.throws(() => prepareRelease(options), /diff-tree --check.*failed/);
 });

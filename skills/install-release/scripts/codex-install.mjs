@@ -80,7 +80,7 @@ export function codexList(binary, runner = defaultRunner, env = process.env) {
 export function codexSourceInstallation(installed, marketplace, source, plugin = PLUGIN_NAME) {
   const id = `${plugin}@${marketplace}`;
   if (installed.some((entry) => (entry.name === plugin || entry.pluginId?.startsWith(`${plugin}@`)) && entry.pluginId !== id)) {
-    throw new Error(`${plugin} is installed from another marketplace; resolve this conflict first`);
+    throw new Error(`${plugin} is installed from another marketplace. Remove that plugin registration with codex plugin remove before switching. Disabling it is insufficient`);
   }
   const matches = installed.filter((entry) => entry.pluginId === id);
   if (matches.length > 1) throw new Error("Duplicate installed Codex plugin entries");

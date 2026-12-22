@@ -411,6 +411,12 @@ function samePreparedSet(first, second) {
   return firstNames.every((name) => lstatSync(join(first, name)).isFile() && fileSha256(join(first, name)) === fileSha256(join(second, name)));
 }
 
+// A clean preparation or retry has no working-tree diff. Check the bound
+// commit against its first parent (or the empty tree for an initial commit).
+function checkReleaseCommit(root, runner, commit) {
+  git(root, ["diff-tree", "--check", "--root", "-r", "--diff-merges=first-parent", commit, "--"], runner);
+}
+
 function defaultReleaseGate(root, runner) {
   runChecked(runner, "npm", ["run", "release-check"], { cwd: root }, "npm run release-check");
   runChecked(runner, "git", ["diff", "--check"], { cwd: root }, "git diff --check");
@@ -481,6 +487,7 @@ export function prepareRelease({
   if (!gate || gate.result !== "passed") throw new Error("release gate did not return a passed result");
   const afterGate = sourceState(resolve(root), runner, { requireClean: true, requireReleaseCut: true });
   assertSameSource(source, afterGate, "release gate drifted from the prepared source");
+  checkReleaseCommit(resolve(root), runner, source.commit);
 
   mkdirSync(resolve(releaseRoot), { recursive: true });
   const temporary = mkdtempSync(join(resolve(releaseRoot), ".prepare-"));
@@ -646,6 +653,7 @@ function publishPreparedRelease(receipt, {
     defaultReleaseGate(resolve(root), runner);
     const checked = sourceState(resolve(root), runner, { requireClean: true, requireReleaseCut: true });
     assertSameSource(source, checked, "release gate drifted from the prepared source");
+    checkReleaseCommit(resolve(root), runner, source.commit);
   }
   const publicationDirectory = mkdtempSync(join(tmpdir(), "workflow-release-publish-"));
   try {
@@ -991,6 +999,8 @@ export function completeRelease({
       const index = preserveIndex(resolvedRoot, runner);
       try {
         git(resolvedRoot, ["add", "--all"], runner);
+        // The release also includes pre-staged and newly discovered files.
+        git(resolvedRoot, ["diff", "--cached", "--check", "HEAD", "--"], runner);
         const stagedCandidatePaths = changedRepositoryPaths(resolvedRoot, runner);
         if (stagedCandidatePaths.join("\n") !== afterGatePaths.join("\n")
           || candidateFingerprint(resolvedRoot, stagedCandidatePaths) !== fingerprint) {
