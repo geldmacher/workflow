@@ -22,7 +22,7 @@ function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-function fixtureRelease(rootDir, built, version) {
+function fixtureRelease(rootDir, built, version, { extraSkill = false } = {}) {
   const directory = join(rootDir, version);
   mkdirSync(directory);
   const targets = {};
@@ -35,6 +35,12 @@ function fixtureRelease(rootDir, built, version) {
     if (host === "opencode") {
       const command = join(source, "commands", skill + ".md");
       writeFileSync(command, readFileSync(command, "utf8") + `\nRelease ${version}.\n`);
+      if (extraSkill) {
+        const folder = join(source, "skills", "optional");
+        mkdirSync(folder);
+        writeFileSync(join(folder, "SKILL.md"), "---\nname: optional\ndescription: Optional skill\n---\n");
+        writeFileSync(join(source, "commands", "optional.md"), `Load optional for ${version}.\n`);
+      }
     }
     const gitDir = join(directory, `${host}.git`);
     git("init", "--bare", "--quiet", gitDir);
@@ -153,7 +159,7 @@ test("packaged release installer supports preview, clean installation and forwar
   });
   const built = builder.buildPluginTargets(buildWorkspace?.targets ?? join(temporary, "targets"));
   const original = fixtureRelease(temporary, built, "90.1.0");
-  const next = fixtureRelease(temporary, built, "90.2.0");
+  const next = fixtureRelease(temporary, built, "90.2.0", { extraSkill: true });
 
   const doc = json(join(original, "provenance.json"));
   for (const schema of [1, 2, "3", 4]) {
@@ -474,8 +480,64 @@ test("packaged release installer supports preview, clean installation and forwar
       assert.equal(existsSync(join(installed.destination, "skills", "install-new-release-from-repo")), false);
       assert.equal(existsSync(join(dirname(installedScript), "upgrade-from-schema1.mjs")), false);
       assert.equal(run(installedScript, next, ...applyFlags(nextPreview.archive_sha256)).version, "90.2.0");
+      if (host === "opencode") {
+        const shared = join(dirname(sharedConfig), "commands", "optional.md");
+        const unrelated = join(dirname(sharedConfig), "commands", "other.md");
+        writeFileSync(unrelated, "user command");
+        const removed = fixtureRelease(temporary, built, "90.3.0");
+        const removal = run(installedScript, removed, "--dry-run");
+        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.2.0.\n");
+        run(installedScript, removed, ...applyFlags(removal.archive_sha256));
+        assert.equal(existsSync(join(installed.destination, "skills", "optional")), false);
+        assert.equal(existsSync(shared), false);
+        assert.equal(run(installedScript, removed, ...applyFlags(removal.archive_sha256)).no_op, true);
+        const returned = fixtureRelease(temporary, built, "90.4.0", { extraSkill: true });
+        const preview = run(installedScript, returned, "--dry-run");
+        run(installedScript, returned, ...applyFlags(preview.archive_sha256));
+        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
+        assert.equal(readFileSync(unrelated, "utf8"), "user command");
+      }
     });
   }
+});
+
+test("OpenCode rechecks retired commands and restores their bytes and modes on failure", async (t) => {
+  const { applyOpenCodeChanges, openCodePaths, planOpenCodeChanges, rollbackOpenCodeChanges } =
+    await import(modulePath("opencode-config"));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "opencode-retired-")));
+  t.after(() => rmSync(home, { force: true, recursive: true }));
+  const paths = openCodePaths(home, plugin);
+  mkdirSync(join(paths.packageDir, "commands"), { recursive: true });
+  mkdirSync(join(paths.packageDir, ".opencode-plugin"));
+  writeFileSync(join(paths.packageDir, ".opencode-plugin", "plugin.json"), JSON.stringify({ name: plugin }));
+  mkdirSync(paths.commands);
+  const retired = join(paths.commands, "retired.md");
+  const current = join(paths.commands, "current.md");
+  const original = "Previously installed\n";
+  writeFileSync(join(paths.packageDir, "commands", "retired.md"), original);
+  writeFileSync(retired, original);
+  chmodSync(retired, 0o640);
+  const plan = planOpenCodeChanges({
+    home, plugin, env: {}, commandSources: [{ name: "current.md", text: "Current\n" }],
+  });
+  const applied = {};
+  assert.throws(() => applyOpenCodeChanges(plan, applied, {
+    afterCommands() {
+      assert.equal(existsSync(retired), false);
+      throw new Error("late failure");
+    },
+  }), /late failure/);
+  rollbackOpenCodeChanges(applied, { home, plugin });
+  assert.equal(readFileSync(retired, "utf8"), original);
+  if (process.platform !== "win32") assert.equal(statSync(retired).mode & 0o777, 0o640);
+  assert.equal(existsSync(current), false);
+  assert.throws(() => applyOpenCodeChanges(plan, applied, {
+    afterConfig() { writeFileSync(retired, "concurrent edit"); },
+  }), /changed concurrently/);
+  rollbackOpenCodeChanges(applied, { home, plugin });
+  assert.equal(readFileSync(retired, "utf8"), "concurrent edit");
+  assert.equal(existsSync(paths.config), false);
+  assert.equal(existsSync(current), false);
 });
 
 test("a failed OpenCode command write restores prior shared configuration from memory", async (t) => {

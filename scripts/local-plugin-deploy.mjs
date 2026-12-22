@@ -28,6 +28,7 @@ import {
   assertUnchanged,
   commandSourcesFromPackage,
   expandOpenCodePath,
+  openCodeCommandsCurrent,
   openCodeSkillRegistered,
   openCodeSkillsPath,
   planOpenCodeChanges,
@@ -790,7 +791,7 @@ export function deployPreparedTargets({
     if (selectedHosts.includes("opencode")) {
       mkdirSync(paths.opencodeCommands, { recursive: true });
       for (const file of opencodePlan.commands.files.filter((item) => item.change)) {
-        changeOpenCodeFile(applied, paths.home, file.destination, file.currentBytes, Buffer.from(file.source), simulateFailure);
+        changeOpenCodeFile(applied, paths.home, file.destination, file.currentBytes, file.nextBytes, simulateFailure);
       }
     }
     if (simulateFailure === "after-opencode-commands") throw new Error("simulated failure after OpenCode command update");
@@ -813,9 +814,7 @@ export function deployPreparedTargets({
     }
     if (selectedHosts.includes("opencode")) {
       const config = openCodeRegistration(paths, home);
-      const commandsCurrent = opencodePlan.commands.files.every(({ destination, source }) =>
-        readSharedFile(paths.home, destination).bytes?.equals(Buffer.from(source)));
-      if (!config.registered || !commandsCurrent) throw new Error("OpenCode registration failed post-deploy verification");
+      if (!config.registered || !openCodeCommandsCurrent(opencodePlan)) throw new Error("OpenCode registration failed post-deploy verification");
     }
     return { ...plan, no_op: false, codex };
   } catch (error) {

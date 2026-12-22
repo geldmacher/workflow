@@ -38,10 +38,13 @@ export function readSharedFile(home, path) {
   return { bytes: readFileSync(path), mode: lstatSync(path).mode & 0o777 };
 }
 
+function sameBytes(current, expected) {
+  return current === null ? expected === null : expected !== null && current.equals(expected);
+}
+
 export function assertUnchanged(home, path, expected) {
   const current = readSharedFile(home, path);
-  const sameBytes = current.bytes === null ? expected.bytes === null : expected.bytes !== null && current.bytes.equals(expected.bytes);
-  if (!sameBytes || (process.platform !== "win32" && current.mode !== expected.mode)) {
+  if (!sameBytes(current.bytes, expected.bytes) || (process.platform !== "win32" && current.mode !== expected.mode)) {
     throw new Error(`Shared configuration file changed concurrently; current file preserved: ${path}`);
   }
 }
@@ -262,18 +265,20 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
   }
   const registered = openCodeSkillRegistered(json.document, skillsPath, home) || openCodeSkillRegistered(jsonc.document, skillsPath, home);
   const bytes = registered ? null : jsonBytes(updateOpenCodeDocument(json.document, skillsPath, home));
-  let installedNames;
-  const files = commandSources.map((source) => {
-    const destination = join(paths.commands, source.name);
+  // Capture removals while the previous package still proves command ownership.
+  assertPath(home, paths.packageDir);
+  const installedNames = ownedOpenCodeCommands(paths.packageDir, plugin).names;
+  const desired = new Map(commandSources.map(({ name, text }) => [name, Buffer.from(text)]));
+  const names = new Set([...desired.keys(), ...installedNames]);
+  const files = Array.from(names, (name) => {
+    const destination = join(paths.commands, name);
     const { bytes: currentBytes, mode } = readSharedFile(home, destination);
-    const change = currentBytes === null || !currentBytes.equals(Buffer.from(source.text));
-    if (currentBytes !== null && change) {
-      installedNames ??= ownedOpenCodeCommands(paths.packageDir, plugin).names;
-      if (!isOwnOpenCodeCommand(source.name, currentBytes, home, paths.packageDir, installedNames)) {
-        throw new Error(`OpenCode command ${source.name} already exists and does not belong to ${PLUGIN_NAME}`);
-      }
+    const nextBytes = desired.get(name) ?? null;
+    const change = !sameBytes(currentBytes, nextBytes);
+    if (change && currentBytes !== null && !isOwnOpenCodeCommand(name, currentBytes, home, paths.packageDir, installedNames)) {
+      throw new Error(`OpenCode command ${name} already exists and does not belong to ${PLUGIN_NAME}`);
     }
-    return { name: source.name, destination, source: source.text, currentBytes, mode, change };
+    return { name, destination, nextBytes, currentBytes, mode, change };
   });
   return {
     home,
@@ -284,6 +289,13 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
     config: { change: bytes !== null, registered, originalBytes: json.bytes, mode: json.mode, bytes },
     commands: { change: files.some((file) => file.change), files },
   };
+}
+
+export function openCodeCommandsCurrent(plan) {
+  return plan.commands.files.every(({ destination, nextBytes }) => {
+    const { bytes } = readSharedFile(plan.home, destination);
+    return sameBytes(bytes, nextBytes);
+  });
 }
 
 export function applyOpenCodeChanges(plan, applied, hooks = {}) {
@@ -305,20 +317,27 @@ export function applyOpenCodeChanges(plan, applied, hooks = {}) {
       existed: file.currentBytes !== null,
       bytes: file.currentBytes,
       mode: file.mode,
-      nextBytes: Buffer.from(file.source),
+      nextBytes: file.nextBytes,
     });
   }
   for (const file of files) assertUnchanged(plan.home, file.path, file);
   applied.originals = files.map(rememberOriginal);
   applied.writes = [];
   const write = (file) => {
-    atomicWrite(plan.home, file.path, file.nextBytes, file, file.mode ?? 0o600);
-    applied.writes.push({ path: file.path, bytes: file.nextBytes, mode: file.mode ?? 0o600 });
+    const mode = file.nextBytes === null ? null : file.mode ?? 0o600;
+    if (file.nextBytes === null) {
+      assertUnchanged(plan.home, file.path, file);
+      rmSync(file.path);
+    } else {
+      atomicWrite(plan.home, file.path, file.nextBytes, file, mode);
+    }
+    applied.writes.push({ path: file.path, bytes: file.nextBytes, mode });
   };
   if (plan.config.change) write(files[0]);
   if (hooks.afterConfig) hooks.afterConfig();
   for (const file of files.filter((item) => item.kind === "opencode-command")) write(file);
   if (hooks.afterCommands) hooks.afterCommands();
+  if (!openCodeCommandsCurrent(plan)) throw new Error("OpenCode commands changed during registration");
 }
 
 export function rollbackOpenCodeChanges(applied, { home, plugin }) {
@@ -357,6 +376,7 @@ function ownedOpenCodeCommands(packageRoot, plugin) {
   if (stat.isSymbolicLink()) throw new Error(`OpenCode package is a symlink: ${packageRoot}`);
   if (!stat.isDirectory()) throw new Error(`OpenCode package is not a directory: ${packageRoot}`);
   const manifestPath = join(packageRoot, ".opencode-plugin", "plugin.json");
+  assertPath(packageRoot, manifestPath);
   if (!existsSync(manifestPath)) throw new Error(`OpenCode package has no plugin manifest: ${packageRoot}`);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   if (manifest.name !== plugin) throw new Error(`OpenCode package belongs to ${manifest.name || "<unknown>"}`);
