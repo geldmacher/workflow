@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Installation changes
+
+Existing Marketplace installations use their usual native update after the new catalog version appears. For a direct installation made with a previous installer, perform a **one-time clean reinstall**. Older installers, earlier receipts, and downgrades are unsupported. Stop if ownership is unclear, the host still lists a competing source, or only part of an installation remains. Inspect both paths in any diagnostic before proceeding.
+
+1. Identify the active version and source. Save your changes outside the plugin load path. Keep unrelated entries, settings and hook trust.
+2. Remove only this plugin's registration for the relevant host.
+   - **Codex** — Inspect `codex plugin list --json`. Use `codex plugin remove <exact-id>` with the listed ID. Remove just the matching local source from `~/.agents/plugins/marketplace.json`. Leave host caches alone. The local folder is `~/.codex/plugins/geldmacher-workflow`.
+   - **Grok Build** — Disable the local import in Customize. The local folder is `~/.cursor/plugins/local/geldmacher-workflow`.
+   - **OpenCode** — Unregister only `~/.config/opencode/geldmacher-workflow/skills` in `opencode.json` and remove only commands you verified belong to this plugin. Include the old `/install-release` command if it belongs to Workflow. Keep JSONC and other commands intact. The local folder is `~/.config/opencode/geldmacher-workflow`.
+3. Move that plugin folder and its sibling `.geldmacher-workflow.release` outside the load path. Inspect any missing or unexpected files before continuing. Confirm the old source is inactive.
+4. Install once from the Marketplace or use a trusted checkout of this release with Node.js 22 or newer. Start a fresh session and confirm a single active source, version and skill.
+
+When switching from the Marketplace to direct releases, first remove this plugin's registration in Codex or OpenCode, or disable its Marketplace copy in Grok Build Customize. Merely disabling a Codex entry leaves it registered.
+
+For direct installation, use a new directory. Replace `codex` with `cursor` for Grok Build or `opencode` for OpenCode. Review the destination, version and `archive_sha256` from the preview and set `archive_sha256` to that exact value. Add `--confirm-local-source` on apply only after checking Customize on Grok Build or Plugins Directory when the Codex CLI is unavailable.
+
+```sh
+npm run install:release -- --host codex --download-dir ./release
+npm run install:release -- --host codex --release-dir ./release --dry-run
+npm run install:release -- --host codex --release-dir ./release --archive-sha256 "$archive_sha256"
+```
+
+Use `workflow-install-release` for subsequent direct updates. This release requires schema 3 provenance and both release checks. Workflow now exposes only this new skill name.
+
 ## 8.2.5
 
 - Link from the packaged installation guide to the matching release tag so older installations keep their own instructions.

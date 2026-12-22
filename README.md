@@ -12,7 +12,7 @@ Workflow helps your coding agent plan a change, implement it, review the result,
 
 ## Install and update
 
-Install and update this plugin from the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace). Select `geldmacher-workflow` and follow the steps for your host. Older local copies and release installs are not removed automatically. [Upgrading from older installs](docs/installation.md#upgrading-from-older-installs) explains how to switch sources safely. For a direct installation or rollback, follow the [direct release installer guide](docs/installation.md#install-or-update-with-the-release-skill). Development checkouts use the separate developer deployment workflow.
+Install and update this plugin from the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace). Select `geldmacher-workflow` and follow the steps for your host. Older local copies and release installs are not removed automatically. [Upgrading from older installs](docs/installation.md#upgrading-from-older-installs) explains how to switch sources safely. For a direct installation or update, follow the [direct release installer guide](docs/installation.md#install-or-update-with-the-release-skill). Development checkouts use the separate developer deployment workflow.
 
 ## Start with the manual workflow
 

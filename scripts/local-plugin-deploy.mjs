@@ -564,7 +564,7 @@ function deploymentStopped(error, { replaced, marketplacePath, marketplaceWritte
     ? "before replacing installed packages"
     : `after changing ${changes.join("; ")}`;
   const memory = opencodeRewritten ? " Rewrote the shared OpenCode config from memory." : "";
-  const recovery = changes.length ? " Recovery: reinstall an older release." : "";
+  const recovery = changes.length ? " Recovery: reinstall the current release." : "";
   const summary = `local plugin deployment stopped ${where}.${memory} ${error.message}.${recovery}`;
   if (rewriteErrors.length > 0) {
     throw new AggregateError(
@@ -1052,7 +1052,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
       rewriteErrors.push(rewriteError);
     }
     const packageText = packageRemovalStarted ? ` The package at ${paths.opencode} was not restored.` : "";
-    const summary = `OpenCode uninstall stopped.${packageText} ${error.message}. Recovery: reinstall an older release.`;
+    const summary = `OpenCode uninstall stopped.${packageText} ${error.message}. Recovery: reinstall the current release.`;
     if (rewriteErrors.length > 0) {
       throw new AggregateError(
         [error, ...rewriteErrors],

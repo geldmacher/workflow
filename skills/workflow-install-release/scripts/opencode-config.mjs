@@ -129,7 +129,7 @@ function isOwnOpenCodeCommand(name, bytes, home, packageRoot, installedNames) {
   const headerEnd = text.indexOf("\n---\n", 4);
   if (text.startsWith("---\n") && headerEnd !== -1
     && text.startsWith(`\n---\n\n${commandOwner}\n\n`, headerEnd)) return true;
-  // Older packages have no marker. An exact match to an installed command proves ownership.
+  // For unmarked commands, require an exact match to the installed file.
   if (!installedNames.includes(name)) return false;
   const installed = readSharedFile(home, join(packageRoot, "commands", name)).bytes;
   return installed !== null && installed.equals(bytes);

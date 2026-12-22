@@ -23,9 +23,7 @@ import { buildPluginTargets } from "./build-plugin-targets.mjs";
 
 export const PLUGIN_NAME = "geldmacher-workflow";
 export const RELEASE_HOSTS = Object.freeze(["cursor", "codex", "opencode"]);
-// Schema 1 is the historical Cursor+Codex document. Schema 2 adds OpenCode without redefining those two target records.
-const PROVENANCE_HOSTS = Object.freeze({ 1: Object.freeze(["cursor", "codex"]), 2: RELEASE_HOSTS });
-export const PROVENANCE_SCHEMA = 2;
+export const PROVENANCE_SCHEMA = 3;
 const scriptPath = fileURLToPath(import.meta.url);
 export const defaultRoot = dirname(dirname(scriptPath));
 const fixedArchiveTime = "2000-01-01T00:00:00Z";
@@ -263,9 +261,8 @@ function targetManifest(host) {
 }
 
 function hostsForProvenance(provenance) {
-  const hosts = PROVENANCE_HOSTS[provenance?.schema];
-  if (!hosts) throw new Error("provenance.json identity is invalid");
-  return hosts;
+  if (provenance?.schema !== PROVENANCE_SCHEMA) throw new Error("Unsupported provenance.json schema (expected 3)");
+  return RELEASE_HOSTS;
 }
 
 function publishedAssetNames(version, hosts) {
@@ -352,7 +349,7 @@ export function validateProvenance(provenance) {
     "kind", "plugin", "published_assets", "receipt_sha256", "release_gate", "release_notes_sha256",
     "repository", "schema", "source", "tag", "targets", "version",
   ], "provenance.json");
-  if (!Object.hasOwn(PROVENANCE_HOSTS, provenance.schema) || provenance.kind !== "github-release-provenance" || provenance.plugin !== PLUGIN_NAME) {
+  if (provenance.schema !== PROVENANCE_SCHEMA || provenance.kind !== "github-release-provenance" || provenance.plugin !== PLUGIN_NAME) {
     throw new Error("provenance.json identity is invalid");
   }
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(provenance.version ?? "") || provenance.tag !== `v${provenance.version}`) {
@@ -363,9 +360,9 @@ export function validateProvenance(provenance) {
   if (provenance.source.clean !== true) throw new Error("provenance source must be clean");
   shaField(provenance.source.commit_sha, "provenance commit", [40, 64]);
   shaField(provenance.source.tree_sha, "provenance tree", [40, 64]);
-  exactKeys(provenance.release_gate, ["command", "result"], "provenance release gate");
-  if (provenance.release_gate.command !== "npm run release-check" || provenance.release_gate.result !== "passed") {
-    throw new Error("provenance release gate must record a passed npm run release-check");
+  exactKeys(provenance.release_gate, ["commands", "result"], "provenance release gate");
+  if (JSON.stringify(provenance.release_gate.commands) !== JSON.stringify(["npm run release-check", "git diff --check"]) || provenance.release_gate.result !== "passed") {
+    throw new Error("provenance release gate must record both passed checks");
   }
   shaField(provenance.release_notes_sha256, "release notes hash");
   shaField(provenance.receipt_sha256, "release receipt");
@@ -420,8 +417,7 @@ function checkReleaseCommit(root, runner, commit) {
 function defaultReleaseGate(root, runner) {
   runChecked(runner, "npm", ["run", "release-check"], { cwd: root }, "npm run release-check");
   runChecked(runner, "git", ["diff", "--check"], { cwd: root }, "git diff --check");
-  // Existing installed readers require the singular command field.
-  return { command: "npm run release-check", result: "passed" };
+  return { commands: ["npm run release-check", "git diff --check"], result: "passed" };
 }
 
 export function verifyPreparedRelease(directory, expectedReceipt) {
@@ -528,10 +524,7 @@ export function prepareRelease({
         tree_sha: source.tree,
         clean: true,
       },
-      release_gate: {
-        command: gate.command ?? "npm run release-check",
-        result: "passed",
-      },
+      release_gate: gate,
       release_notes_sha256: fileSha256(join(staged, "RELEASE_NOTES.md")),
       targets,
       published_assets: publishedAssetNames(source.version, RELEASE_HOSTS),
@@ -1036,7 +1029,7 @@ export function completeRelease({
     releaseRoot,
     runner,
     targetBuilder,
-    releaseGate: () => ({ command: gate.command ?? "npm run release-check", result: "passed" }),
+    releaseGate: () => gate,
   });
   source = sourceState(resolvedRoot, runner, { requireClean: true, requireReleaseCut: true });
   assertSourceBinding(source, prepared.provenance, "prepared release differs from the release commit");

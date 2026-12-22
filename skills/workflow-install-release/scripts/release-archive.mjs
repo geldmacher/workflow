@@ -1,9 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 import { PLUGIN_NAME, contentSummary } from "./release-format.mjs";
-import { MAX_EXPANDED_MIB, ALLOW_HOST_AGENTS } from "./plugin.mjs";
+import { ALLOW_HOST_AGENTS } from "./plugin.mjs";
 
 const maxArchive = 64 * 1024 * 1024;
-const maxExpanded = MAX_EXPANDED_MIB * 1024 * 1024;
+const maxExpanded = 128 * 1024 * 1024;
 
 // Read only the ordinary, single-disk ZIP format emitted by the release publisher.
 // No archive-controlled path is passed to an external extractor.

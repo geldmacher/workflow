@@ -8,17 +8,21 @@ Use the [Geldmacher Marketplace](https://github.com/geldmacher/marketplace) by d
 - **Grok Build** — With GitHub connected, open **Customize → Marketplace → Add Marketplace → Import from GitHub**, enter `https://github.com/geldmacher/marketplace` and select `geldmacher-workflow`. Refresh the source for updates and check Customize.
 - **OpenCode** — Run `opencode plugin add 'github:geldmacher/marketplace#main::path:opencode/geldmacher-workflow'`. Use `opencode plugin update 'github:geldmacher/marketplace#main::path:opencode/geldmacher-workflow'` for updates. Check `opencode plugin list`.
 
-Start a fresh session and confirm the selected source, version and `plan-work` skill. Keep using native updates for this source. For recovery, verify the earlier catalog revision and use the host's supported source controls if available. A catalog restore is not a native per-plugin rollback.
+Start a fresh session and confirm the selected source, version and `plan-work` skill. Keep using native updates for this source.
 
 ## Upgrading from older installs
 
-Keep one active copy. Verify the source change in the host before continuing. Preserve unrelated plugins, shared configuration, hook trust and local edits.
+Existing Marketplace installations use the native update above. For a direct installation made with a previous installer, perform a **one-time clean reinstall**. Older installers, earlier receipts, and downgrades are unsupported. Stop if ownership is unclear, the host still lists a competing source, or only part of an installation remains. Inspect both paths in the diagnostic before proceeding.
 
-- **Codex** — Use `codex plugin list --json` to identify the installed ID. Remove just that registration with `codex plugin remove geldmacher-workflow@<marketplace>` using the actual marketplace name. Disabling it leaves the registration in place. Confirm the old ID is absent before switching in either direction.
-- **Grok Build** — Disable the competing local import or Marketplace copy in Customize.
-- **OpenCode** — Before switching to the Marketplace, unregister only this plugin's local skills path and owned commands. Before a direct installation, remove its Marketplace registration. Stop if ownership is unclear.
+1. Identify the active version and source. Save your changes outside the plugin load path. Keep unrelated entries, settings and hook trust.
+2. Remove only this plugin's registration for the relevant host.
+   - **Codex** — Inspect `codex plugin list --json`. Use `codex plugin remove <exact-id>` with the listed ID. Remove just the matching local source from `~/.agents/plugins/marketplace.json`. Leave host caches alone. The local folder is `~/.codex/plugins/geldmacher-workflow`.
+   - **Grok Build** — Disable the local import in Customize. The local folder is `~/.cursor/plugins/local/geldmacher-workflow`.
+   - **OpenCode** — Unregister only `~/.config/opencode/geldmacher-workflow/skills` in `opencode.json` and remove only commands you verified belong to this plugin. Keep JSONC and other commands intact. The local folder is `~/.config/opencode/geldmacher-workflow`.
+3. Move that plugin folder and its sibling `.geldmacher-workflow.release` outside the load path. Inspect any missing or unexpected files before continuing. Confirm the old source is inactive.
+4. Install once from the Marketplace or use the current trusted checkout below. Start a fresh session and confirm a single active source, version and skill.
 
-If `.geldmacher-workflow.release` exists beside a missing direct installation, stop and inspect the interrupted state. Keep the evidence for recovery. Never merge versions or edit a host cache by hand.
+When switching from the Marketplace to direct releases, first remove this plugin's registration in Codex or OpenCode, or disable its Marketplace copy in Grok Build Customize. Merely disabling a Codex entry leaves it registered.
 
 ## Before you start
 
@@ -26,7 +30,7 @@ Use the package key `cursor` for Grok Build (formerly Cursor) desktop, `codex` f
 
 ## Install or update with the release skill
 
-Choose `install-release` in your host and ask it to install, update, or preview the stable Workflow release. The skill uses this plugin's verified GitHub release ZIP for one host. It works from an installed package or its source checkout, and it can run without a Marketplace installation.
+Choose `workflow-install-release` in your host and ask it to install, update, or preview the stable Workflow release. The skill uses this plugin's verified GitHub release ZIP for one host. It works from an installed package or its source checkout, and it can run without a Marketplace installation.
 
 From a trusted current source checkout, use Node.js 22 or later and run these steps with the intended host (`cursor`, `codex`, or `opencode`). Set `release_dir` to a new directory before downloading. No plugin or development dependencies need to be installed first. Preview and apply use the same verified files.
 
@@ -39,13 +43,11 @@ npm run install:release -- --host cursor --release-dir "$release_dir" --archive-
 
 Add `--confirm-local-source` only when the preview requires it. Disable competing copies in Grok Build Customize. If the Codex CLI is unavailable, confirm in Plugins Directory that the competing registration has been removed. For OpenCode and Codex with the CLI, omit that flag. If the files change, preview them again.
 
-## Roll back a direct installation
-
-Choose a single older tag from [GitHub Releases](https://github.com/geldmacher/workflow/releases). Put `geldmacher-workflow-<host>-v<version>.zip`, `SHA256SUMS`, `provenance.json`, `RELEASE_NOTES.md` and any additional provenance file listed in the checksums in one new directory. Leave the ZIP intact. Use the same preview and apply commands with that directory. Confirm the exact version, path and hash before adding `--replace-existing` to the apply command. A failed verification means stop and keep the existing installation.
+The installer requires a complete schema 3 release. It verifies the archive, checksums, provenance and release notes. Updates require an intact installation and matching evidence. After a failed write, inspect the reported paths and retry the current release. If verification fails, follow the clean reinstall steps above.
 
 ## Finish installation
 
-The following paths describe the direct installer. Confirm the manifest version and source, then verify `plan-work` and `install-release` in a fresh session. A successful write alone cannot confirm activation.
+The following paths describe the direct installer. Confirm the manifest version and source, then verify `plan-work` and `workflow-install-release` in a fresh session. A successful write alone cannot confirm activation.
 
 ## Activate in Grok Build (formerly Cursor)
 
@@ -85,4 +87,5 @@ verify_release_file() {
 
 verify_release_file "$archive" || exit 1
 verify_release_file "provenance.json" || exit 1
+verify_release_file "RELEASE_NOTES.md" || exit 1
 ```

@@ -1,31 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { PLUGIN_NAME, RELEASE_GATE_FORMAT } from "./plugin.mjs";
+import { PLUGIN_NAME } from "./plugin.mjs";
 export { PLUGIN_NAME, EXPECTED_REPOSITORY } from "./plugin.mjs";
 export const RELEASE_HOSTS = Object.freeze(["cursor", "codex", "opencode"]);
-// Read retained evidence from old releases without producing new schema-1 assets.
-export const PROVENANCE_SCHEMA = 2;
-export const SCHEMA1_PROVENANCE_NAME = "provenance.schema1.json";
-export const SCHEMA1_COMMITMENT_LABEL = "schema-1 provenance sha256:";
-const PROVENANCE_HOSTS = Object.freeze({
-  1: Object.freeze(["cursor", "codex"]),
-  2: RELEASE_HOSTS,
-});
-
-export function provenanceHosts(provenance) {
-  const hosts = PROVENANCE_HOSTS[provenance?.schema];
-  if (!hosts) throw new Error(unsupportedProvenanceSchemaError(provenance?.schema));
-  return hosts;
-}
-
-export function supportedProvenanceSchema(schema) {
-  return Number.isInteger(schema) && Object.hasOwn(PROVENANCE_HOSTS, schema);
-}
-
-export function unsupportedProvenanceSchemaError(schema) {
-  const label = Number.isInteger(schema) ? String(schema) : "unrecognized";
-  return `provenance.json schema ${label} is not supported (supported schemas: 1, 2). Nothing was installed or executed. Use an installer that supports the release schema.`;
-}
+export const PROVENANCE_SCHEMA = 3;
 
 export function publishedAssetNames(version, hosts = RELEASE_HOSTS) {
   return [...hosts.map((host) => assetName(host, version)), "RELEASE_NOTES.md", "provenance.json", "SHA256SUMS"];
@@ -87,42 +65,9 @@ export function shaField(value, label, lengths = [64]) {
   if (!lengths.some((length) => new RegExp(`^[0-9a-f]{${length}}$`).test(value ?? ""))) throw new Error(`${label} must be a lowercase hexadecimal digest`);
 }
 
-export function assertSchema1Commitment({ notes, schema1Bytes, schema2 }) {
-  const text = Buffer.isBuffer(notes) ? notes.toString("utf8") : String(notes);
-  const artifact = Buffer.isBuffer(schema1Bytes) ? schema1Bytes.toString("utf8") : String(schema1Bytes);
-  if (sha256(text) !== schema2?.release_notes_sha256) throw new Error("RELEASE_NOTES.md differs from provenance");
-  const marker = `${SCHEMA1_COMMITMENT_LABEL} `;
-  if (!text.endsWith("\n")) throw new Error("release notes must end with a newline");
-  const commitment = text.slice(0, -1).split("\n").at(-1) ?? "";
-  const digest = commitment.startsWith(marker) ? commitment.slice(marker.length) : "";
-  if (!/^[0-9a-f]{64}$/.test(digest) || sha256(artifact) !== digest || text.indexOf(marker) !== text.length - commitment.length - 1) {
-    throw new Error("schema-1 provenance commitment does not match");
-  }
-  const schema1 = JSON.parse(artifact);
-  if (canonicalJson(schema1) !== artifact) throw new Error("provenance.schema1.json is not canonically encoded");
-  validateProvenance(schema1);
-  if (schema1.schema !== 1) throw new Error("schema-1 provenance identity is invalid");
-  if (schema1.release_notes_sha256 !== sha256(text.slice(0, text.length - commitment.length - 1))) {
-    throw new Error("schema-1 release notes hash differs");
-  }
-  if (receiptForProvenance(schema1) !== schema1.receipt_sha256) throw new Error("schema-1 receipt differs");
-  if (receiptForProvenance(schema2) !== schema2.receipt_sha256) throw new Error("Release identity or receipt differs");
-  for (const field of ["kind", "plugin", "version", "tag", "repository"]) {
-    if (schema1[field] !== schema2[field]) throw new Error(`provenance ${field} differs across schemas`);
-  }
-  if (canonicalJson(schema1.source) !== canonicalJson(schema2.source)) throw new Error("provenance source differs across schemas");
-  if (canonicalJson(schema1.release_gate) !== canonicalJson(schema2.release_gate)) throw new Error("provenance release gate differs across schemas");
-  for (const host of PROVENANCE_HOSTS[1]) {
-    if (canonicalJson(schema1.targets[host]) !== canonicalJson(schema2.targets[host])) {
-      throw new Error(`${host} provenance target differs across schemas`);
-    }
-  }
-  return schema1;
-}
-
 export function validateProvenance(provenance) {
   if (!provenance || typeof provenance !== "object" || Array.isArray(provenance)) throw new Error("provenance.json must be an object");
-  if (!supportedProvenanceSchema(provenance.schema)) throw new Error(unsupportedProvenanceSchemaError(provenance.schema));
+  if (provenance.schema !== PROVENANCE_SCHEMA) throw new Error("Unsupported provenance.json schema. Use the current release (schema 3).");
   exactKeys(provenance, [
     "kind", "plugin", "published_assets", "receipt_sha256", "release_gate", "release_notes_sha256",
     "repository", "schema", "source", "tag", "targets", "version",
@@ -139,14 +84,14 @@ export function validateProvenance(provenance) {
   shaField(provenance.source.commit_sha, "provenance commit", [40, 64]);
   shaField(provenance.source.tree_sha, "provenance tree", [40, 64]);
   const gate = provenance.release_gate;
-  exactKeys(gate, [RELEASE_GATE_FORMAT, "result"], "provenance release gate");
-  const expected = RELEASE_GATE_FORMAT === "commands" ? ["npm run release-check", "git diff --check"] : "npm run release-check";
-  if (JSON.stringify(gate[RELEASE_GATE_FORMAT]) !== JSON.stringify(expected) || gate.result !== "passed") {
+  exactKeys(gate, ["commands", "result"], "provenance release gate");
+  const expected = ["npm run release-check", "git diff --check"];
+  if (JSON.stringify(gate.commands) !== JSON.stringify(expected) || gate.result !== "passed") {
     throw new Error("provenance release gate does not record the required passed checks");
   }
   shaField(provenance.release_notes_sha256, "release notes hash");
   shaField(provenance.receipt_sha256, "release receipt");
-  const hosts = provenanceHosts(provenance);
+  const hosts = RELEASE_HOSTS;
   exactKeys(provenance.targets, hosts, "provenance targets");
   for (const host of hosts) {
     const target = provenance.targets[host];

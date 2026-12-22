@@ -463,7 +463,7 @@ test("a failure after both swaps leaves the new packages and creates no backup",
       ...options,
       deployedAt: "2026-08-10T12:02:00.000Z",
       simulateFailure: "after-codex-add",
-    }), /reinstall an older release/);
+    }), /reinstall the current release/);
     assert.notEqual(readFileSync(join(paths.cursor, ".local-deploy.json"), "utf8"), oldCursor);
     assert.equal(readFileSync(item.marketplace, "utf8"), oldMarketplace);
     assert.equal(readFileSync(join(paths.cursor, "payload.txt"), "utf8"), "rollback-candidate\n");
@@ -795,7 +795,7 @@ test("failed OpenCode deploy rewrites the shared config from memory and creates 
       deployedAt: "2026-08-10T12:00:00.000Z",
       simulateFailure: "after-opencode-commands",
     }), (error) => {
-      assert.match(error.message, /reinstall an older release/);
+      assert.match(error.message, /reinstall the current release/);
       assert.match(error.message, /Rewrote the shared OpenCode config from memory/);
       assert.match(error.message, /opencode package at/);
       return true;
@@ -824,7 +824,7 @@ test("OpenCode config and command modes survive a failed deploy and uninstall", 
     chmodSync(paths.opencodeConfig, 0o600);
     chmodSync(command, 0o640);
     const options = { ...metadata(item.repository), home: item.home, hosts: ["opencode"], env };
-    assert.throws(() => deployPreparedTargets({ ...options, simulateFailure: "after-opencode-commands" }), /reinstall an older release/);
+    assert.throws(() => deployPreparedTargets({ ...options, simulateFailure: "after-opencode-commands" }), /reinstall the current release/);
     assert.equal(readFileSync(paths.opencodeConfig, "utf8"), originalConfig);
     assert.equal(readFileSync(command, "utf8"), originalCommand);
     assert.equal(lstatSync(paths.opencodeConfig).mode & 0o777, 0o600);
@@ -869,7 +869,7 @@ test("failed OpenCode uninstall rewrites shared files from memory and leaves the
     const originalHash = contentHash(paths.opencode, { host: "opencode", baseVersion });
     assert.throws(() => uninstallOpenCodeDeployment({ plugin, home: item.home, env }), (error) => {
       assert.match(error.message, /was not restored/);
-      assert.match(error.message, /reinstall an older release/);
+      assert.match(error.message, /reinstall the current release/);
       return true;
     });
     assert.notEqual(contentHash(paths.opencode, { host: "opencode", baseVersion }), originalHash);
@@ -963,7 +963,7 @@ test("a failed shared-config rewrite is reported with the replaced packages", ()
       simulateRollbackFailures: ["opencode"],
     }), (error) => {
       assert.equal(error instanceof AggregateError, true);
-      assert.match(error.message, /reinstall an older release/);
+      assert.match(error.message, /reinstall the current release/);
       assert.match(error.message, /simulated failure after OpenCode command update/);
       assert.match(error.message, /opencode rewrite failed: simulated opencode rewrite failure/);
       assert.match(error.message, /cursor package at/);
@@ -1002,7 +1002,7 @@ test("an interrupted atomic write removes its temporary file and stale leftovers
       env,
       deployedAt: "2026-08-10T12:00:00.000Z",
       simulateFailure: "during-atomic-write",
-    }), /local plugin deployment stopped after changing opencode package at .* simulated atomic write failure\. Recovery: reinstall an older release\./);
+    }), /local plugin deployment stopped after changing opencode package at .* simulated atomic write failure\. Recovery: reinstall the current release\./);
     assert.equal(existsSync(stale), false);
     assert.equal(readFileSync(live, "utf8"), "live");
     assert.deepEqual(readdirSync(directory).filter((name) => name.endsWith(".tmp")), [basename(live)]);
@@ -1032,7 +1032,7 @@ test("a failed OpenCode update leaves the new package and keeps the shared confi
       hosts: ["opencode"],
       deployedAt: "2026-08-10T12:02:00.000Z",
       simulateFailure: "after-opencode-commands",
-    }), /reinstall an older release/);
+    }), /reinstall the current release/);
     assert.equal(readFileSync(paths.opencodeConfig, "utf8"), installed);
     assert.equal(readFileSync(join(paths.opencode, "payload.txt"), "utf8"), "second\n");
     assert.match(readFileSync(join(paths.opencodeCommands, "plan-work.md"), "utf8"), /Load the `plan-work` skill/);
@@ -1124,7 +1124,7 @@ for (const name of ["geldmacher-personal", "team.tools"]) {
         codexStateReader: neverCurrent, codexInstaller: successfulInstaller, simulateFailure: "after-marketplace",
       }), (error) => {
         assert.match(error.message, /Marketplace file at/);
-        assert.match(error.message, /reinstall an older release/);
+        assert.match(error.message, /reinstall the current release/);
         return true;
       });
       assert.notDeepEqual(readFileSync(item.marketplace), before);
