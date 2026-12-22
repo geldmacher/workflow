@@ -102,6 +102,70 @@ test("OpenCode preserves a retiring command if its permissions change after prev
   assert.equal(lstatSync(shared).mode & 0o777, 0o600);
 });
 
+test("a failed retirement blocks a false no-op until the previous command is cleared", (t) => {
+  const item = fixture();
+  t.after(() => rmSync(item.root, { recursive: true, force: true }));
+  const options = { ...metadata(item.repository), home: item.home, hosts: ["opencode"], env: {} };
+  const paths = deploymentPaths(item.home, plugin);
+  const source = join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "optional.md");
+  const shared = join(paths.opencodeCommands, "optional.md");
+  writeFileSync(source, "original");
+  deployPreparedTargets(options);
+  rmSync(source);
+  assert.throws(() => deployPreparedTargets({ ...options, simulateFailure: "after-opencode-commands" }),
+    /simulated failure after OpenCode command update/);
+  assert.equal(existsSync(join(paths.opencode, "commands", "optional.md")), false);
+  assert.equal(readFileSync(shared, "utf8"), "original");
+  for (const dryRun of [true, false]) {
+    assert.throws(() => deployPreparedTargets({ ...options, dryRun }), /incomplete.*optional\.md.*move/i);
+  }
+  writeFileSync(shared, "user edit");
+  assert.throws(() => deployPreparedTargets(options), /incomplete.*optional\.md/i);
+  assert.equal(readFileSync(shared, "utf8"), "user edit");
+  rmSync(shared);
+  deployPreparedTargets(options);
+  assert.equal(deployPreparedTargets(options).no_op, true);
+  writeFileSync(source, "replacement");
+  deployPreparedTargets(options);
+  assert.equal(readFileSync(shared, "utf8"), "replacement");
+});
+
+for (const kind of ["config", "command"]) {
+  test(`OpenCode preserves concurrent ${kind} edits while writing the temporary file`, (t) => {
+    const item = fixture();
+    t.after(() => rmSync(item.root, { recursive: true, force: true }));
+    const options = { ...metadata(item.repository), home: item.home, hosts: ["opencode"], env: {} };
+    const paths = deploymentPaths(item.home, plugin);
+    const target = kind === "config" ? paths.opencodeConfig : join(paths.opencodeCommands, "plan-work.md");
+    const edit = kind === "config" ? '{"theme":"user","skills":["/another"]}\n' : "user command";
+    if (kind === "config") {
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, "{}");
+    } else {
+      deployPreparedTargets(options);
+      writeFileSync(join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "plan-work.md"), "new command");
+    }
+    chmodSync(target, 0o600);
+    const write = fs.writeFileSync;
+    const intercepted = t.mock.method(fs, "writeFileSync", (path, ...args) => {
+      write(path, ...args);
+      if (typeof path === "string" && dirname(path) === dirname(target) && basename(path).startsWith(`.${basename(target)}.`)) {
+        write(target, edit);
+        chmodSync(target, 0o640);
+      }
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => deployPreparedTargets(options), /changed concurrently/);
+    } finally {
+      intercepted.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.equal(readFileSync(target, "utf8"), edit);
+    if (process.platform !== "win32") assert.equal(lstatSync(target).mode & 0o777, 0o640);
+  });
+}
+
 test("OpenCode retires unchanged commands, preserves edits and allows later name reuse", (t) => {
   const item = fixture();
   t.after(() => rmSync(item.root, { recursive: true, force: true }));
@@ -1142,7 +1206,7 @@ test("a failed shared-config rewrite is reported with the replaced packages", ()
   }
 });
 
-test("an interrupted atomic write removes its temporary file and stale leftovers", () => {
+test("an interrupted atomic write removes its temporary file and stale leftovers", (t) => {
   const item = fixture();
   try {
     const env = isolatedOpenCodeEnv(item.home);
@@ -1155,14 +1219,27 @@ test("an interrupted atomic write removes its temporary file and stale leftovers
     const live = join(directory, `.opencode.json.${process.pid}.${randomUUID()}.tmp`);
     writeFileSync(stale, "stale");
     writeFileSync(live, "live");
-    assert.throws(() => deployPreparedTargets({
-      ...metadata(item.repository),
-      home: item.home,
-      hosts: ["opencode"],
-      env,
-      deployedAt: "2026-08-10T12:00:00.000Z",
-      simulateFailure: "during-atomic-write",
-    }), /local plugin deployment stopped after changing opencode package at .* simulated atomic write failure\. Recovery: reinstall the current release\./);
+    const rename = fs.renameSync;
+    const intercepted = t.mock.method(fs, "renameSync", (from, to) => {
+      if (to === paths.opencodeConfig) {
+        assert.ok(existsSync(from));
+        throw new Error("simulated atomic write failure");
+      }
+      return rename(from, to);
+    });
+    syncBuiltinESMExports();
+    try {
+      assert.throws(() => deployPreparedTargets({
+        ...metadata(item.repository),
+        home: item.home,
+        hosts: ["opencode"],
+        env,
+        deployedAt: "2026-08-10T12:00:00.000Z",
+      }), /local plugin deployment stopped after changing opencode package at .* simulated atomic write failure\. Recovery: reinstall the current release\./);
+    } finally {
+      intercepted.mock.restore();
+      syncBuiltinESMExports();
+    }
     assert.equal(existsSync(stale), false);
     assert.equal(readFileSync(live, "utf8"), "live");
     assert.deepEqual(readdirSync(directory).filter((name) => name.endsWith(".tmp")), [basename(live)]);

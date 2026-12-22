@@ -26,7 +26,11 @@ import { parse as parseJsonc } from "jsonc-parser";
 import {
   assertStandardOpenCodeConfig,
   assertUnchanged,
+  atomicWrite as writeSharedFile,
+  beginOpenCodeSwap,
+  checkPendingOpenCodeCommands,
   commandSourcesFromPackage,
+  finishOpenCodeRegistration,
   expandOpenCodePath,
   openCodeCommandsCurrent,
   openCodeSkillRegistered,
@@ -486,12 +490,16 @@ function atomicWrite(path, bytes, { simulateFailure, mode } = {}) {
   if (writeError) throw writeError;
 }
 
-function changeOpenCodeFile(applied, home, path, { bytes, mode }, next, simulateFailure) {
+function changeOpenCodeFile(applied, home, path, { bytes, mode }, next) {
   const original = { path, existed: bytes !== null, bytes, mode };
-  assertUnchanged(home, path, original);
   const nextMode = next === null ? null : mode ?? 0o600;
-  if (next === null) rmSync(path, { force: true });
-  else atomicWrite(path, next, { simulateFailure, mode: nextMode });
+  if (next === null) {
+    assertUnchanged(home, path, original);
+    rmSync(path);
+  } else {
+    removeStaleAtomicTemps(dirname(path), basename(path));
+    writeSharedFile(home, path, next, original, nextMode);
+  }
   applied.originals.push(original);
   applied.writes.push({ path, bytes: next, mode: nextMode });
 }
@@ -755,7 +763,7 @@ export function deployPreparedTargets({
   if (dryRun) return plan;
   const codexCurrent = !selectedHosts.includes("codex") || (!marketplaceChanged && codexBefore.current);
   const opencodeCurrent = !opencodePlan || (!opencodePlan.config.change && !opencodePlan.commands.change);
-  if (changedHosts.length === 0 && codexCurrent && opencodeCurrent) return { ...plan, no_op: true };
+  if (changedHosts.length === 0 && codexCurrent && opencodeCurrent && !opencodePlan?.pending) return { ...plan, no_op: true };
 
   const staged = {};
   const replaced = [];
@@ -766,6 +774,7 @@ export function deployPreparedTargets({
     if (simulateFailure === "after-stage") throw new Error("simulated failure after stage");
     for (const host of changedHosts) {
       const destination = paths[host];
+      if (host === "opencode") beginOpenCodeSwap(opencodePlan);
       const hadPrevious = Boolean(existingBundle(destination, { plugin, host }));
       const item = { host, destination, removed: false, installed: false };
       replaced.push(item);
@@ -784,14 +793,14 @@ export function deployPreparedTargets({
     if (simulateFailure === "after-marketplace") throw new Error("simulated failure after Marketplace update");
     if (opencodePlan?.config.change) {
       const { originalBytes, bytes, mode } = opencodePlan.config;
-      changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, { bytes: originalBytes, mode }, bytes, simulateFailure);
+      changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, { bytes: originalBytes, mode }, bytes);
     }
     if (simulateFailure === "after-opencode-config") throw new Error("simulated failure after OpenCode config update");
     if (selectedHosts.includes("opencode")) {
       mkdirSync(paths.opencodeCommands, { recursive: true });
       for (const file of opencodePlan.commands.files.filter((item) => item.change)) {
         const current = { bytes: file.currentBytes, mode: file.mode };
-        changeOpenCodeFile(applied, paths.home, file.destination, current, file.nextBytes, simulateFailure);
+        changeOpenCodeFile(applied, paths.home, file.destination, current, file.nextBytes);
       }
     }
     if (simulateFailure === "after-opencode-commands") throw new Error("simulated failure after OpenCode command update");
@@ -815,6 +824,7 @@ export function deployPreparedTargets({
     if (selectedHosts.includes("opencode")) {
       const config = openCodeRegistration(paths, home);
       if (!config.registered || !openCodeCommandsCurrent(opencodePlan)) throw new Error("OpenCode registration failed post-deploy verification");
+      finishOpenCodeRegistration(opencodePlan);
     }
     return { ...plan, no_op: false, codex };
   } catch (error) {
@@ -918,6 +928,7 @@ export async function deploymentStatus({ root = repositoryRoot, home = process.e
 }
 
 function openCodeStatus(paths, home, plugin, commands) {
+  checkPendingOpenCodeCommands(paths.home, plugin);
   const config = openCodeRegistration(paths, home);
   const names = Object.keys(commands).sort();
   const commandsCurrent = names.every((name) => {
@@ -941,6 +952,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
   assertDestination(paths.opencodeConfig, paths.home);
   assertDestination(join(paths.opencodeCommands, "command.md"), paths.home);
   const owned = ownedOpenCodeCommands(paths.opencode, plugin);
+  checkPendingOpenCodeCommands(paths.home, plugin);
   const plan = planOpenCodeRemoval(paths, paths.home, plugin, owned.names);
   const result = {
     plugin,

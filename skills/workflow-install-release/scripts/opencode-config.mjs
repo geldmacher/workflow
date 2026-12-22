@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { assertPath } from "./codex-install.mjs";
 import { PLUGIN_NAME } from "./release-format.mjs";
@@ -142,6 +142,7 @@ export function openCodePaths(home, plugin) {
     config: join(configDir, "opencode.json"),
     configComments: join(configDir, "opencode.jsonc"),
     commands: join(configDir, "commands"),
+    pending: join(configDir, `.${plugin}.pending-commands.json`),
   };
 }
 
@@ -244,6 +245,46 @@ export function commandSourcesFromEntries(entries) {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
+// A replaced package no longer proves ownership of retired commands. Keep only
+// their names until registration succeeds. A pending name never authorizes deletion.
+export function checkPendingOpenCodeCommands(home, plugin) {
+  const paths = openCodePaths(home, plugin);
+  const pending = readSharedFile(home, paths.pending);
+  if (pending.bytes === null) return null;
+  const invalid = () => new Error(`Invalid pending OpenCode commands. Inspect ${paths.pending} before retrying.`);
+  let names;
+  try { names = JSON.parse(pending.bytes.toString("utf8")); } catch { throw invalid(); }
+  if (!Array.isArray(names) || !names.length || !names.every((name) =>
+    typeof name === "string" && name.endsWith(".md") && basename(name) === name && !name.includes(".."))) throw invalid();
+  const unresolved = [];
+  for (const name of names) {
+    const destination = join(paths.commands, name);
+    const current = readSharedFile(home, destination);
+    if (current.bytes === null) continue;
+    const installed = readSharedFile(home, join(paths.packageDir, "commands", name));
+    if (!sameBytes(current.bytes, installed.bytes)) unresolved.push(destination);
+  }
+  if (unresolved.length) {
+    throw new Error(`Incomplete OpenCode registration for ${plugin}. Inspect ${unresolved.join(", ")}. Verify ownership, save edits and move only confirmed previous plugin commands outside the commands directory. Stop if unsure. Preview and retry the current version.`);
+  }
+  return pending;
+}
+
+export function beginOpenCodeSwap(plan) {
+  if (!plan.commands.retiring) return;
+  const changed = plan.commands.files.filter((file) => file.change && file.currentBytes !== null);
+  const bytes = jsonBytes(changed.map((file) => file.name));
+  atomicWrite(plan.home, plan.paths.pending, bytes, plan.pending ?? { bytes: null, mode: null }, 0o600);
+  plan.pending = { bytes, mode: 0o600 };
+}
+
+export function finishOpenCodeRegistration(plan) {
+  if (!plan.pending) return;
+  if (!openCodeCommandsCurrent(plan)) throw new Error("OpenCode commands changed during registration");
+  assertUnchanged(plan.home, plan.paths.pending, plan.pending);
+  rmSync(plan.paths.pending);
+}
+
 export function planOpenCodeChanges({ home, plugin, commandSources, env = process.env, createdAt } = {}) {
   assertStandardOpenCodeConfig(home, env);
   if (!Array.isArray(commandSources) || commandSources.length === 0) throw new Error("OpenCode package is missing commands");
@@ -268,6 +309,7 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
   // Capture removals while the previous package still proves command ownership.
   assertPath(home, paths.packageDir);
   const installedNames = ownedOpenCodeCommands(paths.packageDir, plugin).names;
+  const pending = checkPendingOpenCodeCommands(home, plugin);
   const desired = new Map(commandSources.map(({ name, text }) => [name, Buffer.from(text)]));
   const names = new Set([...desired.keys(), ...installedNames]);
   const files = Array.from(names, (name) => {
@@ -280,14 +322,22 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
     }
     return { name, destination, nextBytes, currentBytes, mode, change };
   });
+  const retiring = files.some((file) => file.change && file.nextBytes === null);
+  if (retiring) {
+    // Fail before replacing the package when the command directory is already read-only.
+    try { accessSync(paths.commands, constants.W_OK); } catch (error) {
+      throw new Error(`Cannot retire OpenCode commands. Restore write access to ${paths.commands} and retry. ${error.message}`, { cause: error });
+    }
+  }
   return {
     home,
     plugin,
+    pending,
     createdAt: createdAt || new Date().toISOString(),
     skillsPath,
     paths,
     config: { change: bytes !== null, registered, originalBytes: json.bytes, mode: json.mode, bytes },
-    commands: { change: files.some((file) => file.change), files },
+    commands: { change: files.some((file) => file.change), files, retiring },
   };
 }
 
@@ -399,6 +449,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
   assertPath(home, paths.packageDir);
   const skillsPath = openCodeSkillsPath(home, plugin);
   const owned = ownedOpenCodeCommands(paths.packageDir, plugin);
+  checkPendingOpenCodeCommands(home, plugin);
   const json = readJsonDocument(home, paths.config);
   const jsonc = readJsoncDocument(home, paths.configComments);
   const removed = [];

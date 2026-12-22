@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PLUGIN_NAME, EXPECTED_REPOSITORY, RELEASE_HOSTS, assetName, canonicalJson, receiptForProvenance, sha256, validateProvenance } from "./release-format.mjs";
 import { releaseManifestPath, verifyArchive } from "./release-archive.mjs";
-import { applyOpenCodeChanges, assertUnchanged, atomicWrite, commandSourcesFromEntries, planOpenCodeChanges, readSharedFile, rollbackOpenCodeChanges } from "./opencode-config.mjs";
+import { applyOpenCodeChanges, assertUnchanged, atomicWrite, beginOpenCodeSwap, commandSourcesFromEntries, finishOpenCodeRegistration, planOpenCodeChanges, readSharedFile, rollbackOpenCodeChanges } from "./opencode-config.mjs";
 import { assertPath, present, sameTree, marketplaceDocument, defaultRunner, codexList, cacheState, installCodex } from "./codex-install.mjs";
 import { RELEASE_SKILL } from "./plugin.mjs";
 export { marketplaceDocument } from "./codex-install.mjs";
@@ -202,7 +202,7 @@ export function installRelease(release, {
     if (host === "opencode") {
       opencodePlan = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
     }
-    const opencodeChange = Boolean(opencodePlan && (opencodePlan.config.change || opencodePlan.commands.change));
+    const opencodeChange = Boolean(opencodePlan && (opencodePlan.config.change || opencodePlan.commands.change || opencodePlan.pending));
     const report = {
       plugin: PLUGIN_NAME, host, version: provenance.version, previous_version: previousVersion, tag: provenance.tag,
       repository: EXPECTED_REPOSITORY, destination, dry_run: dryRun,
@@ -246,6 +246,7 @@ export function installRelease(release, {
       }
       if (checkInstallation() !== previousVersion) throw new Error("Installation changed during staging");
       if (!matches) {
+        if (opencodePlan) beginOpenCodeSwap(opencodePlan);
         if (exists) { rmSync(destination, { recursive: true, force: true }); previousPluginRemoved = true; }
         renameSync(payload, destination); sourceReplaced = true;
         if (present(state)) rmSync(state, { recursive: true, force: true });
@@ -266,6 +267,7 @@ export function installRelease(release, {
     if (host === "opencode") {
       const verified = planOpenCodeChanges({ home, plugin: PLUGIN_NAME, commandSources: commandSourcesFromEntries(entries), env });
       if (verified.config.change || verified.commands.change) throw new Error("OpenCode registration failed post-install verification");
+      finishOpenCodeRegistration(opencodePlan);
     }
     const status = host === "codex" && !cache?.current ? "prepared" : "installed";
     const noOp = matches && !marketplaceChange && !opencodeChange && (host !== "codex" || Boolean(cache?.current && !nativeAttempted));

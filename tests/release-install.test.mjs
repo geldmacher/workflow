@@ -22,7 +22,7 @@ function git(...args) {
   return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
 }
 
-function fixtureRelease(rootDir, built, version, { extraSkill = false } = {}) {
+function fixtureRelease(rootDir, built, version, { extraSkill = false, commandVersion = version } = {}) {
   const directory = join(rootDir, version);
   mkdirSync(directory);
   const targets = {};
@@ -34,7 +34,7 @@ function fixtureRelease(rootDir, built, version, { extraSkill = false } = {}) {
     writeFileSync(manifest, canonicalJson({ ...json(manifest), version }));
     if (host === "opencode") {
       const command = join(source, "commands", skill + ".md");
-      writeFileSync(command, readFileSync(command, "utf8") + `\nRelease ${version}.\n`);
+      writeFileSync(command, readFileSync(command, "utf8") + `\nRelease ${commandVersion}.\n`);
       if (extraSkill) {
         const folder = join(source, "skills", "optional");
         mkdirSync(folder);
@@ -495,6 +495,56 @@ test("packaged release installer supports preview, clean installation and forwar
         const preview = run(installedScript, returned, "--dry-run");
         run(installedScript, returned, ...applyFlags(preview.archive_sha256));
         assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
+        assert.equal(readFileSync(unrelated, "utf8"), "user command");
+
+        // Fail after package replacement, with no other command changes to mask a false no-op.
+        const interrupted = fixtureRelease(temporary, built, "90.5.0", { commandVersion: "90.4.0" });
+        const digest = run(installedScript, interrupted, "--dry-run").archive_sha256;
+        const args = [...hostArgs, "--release-dir", interrupted];
+        if (process.platform !== "win32" && process.getuid() !== 0) {
+          const mode = statSync(dirname(shared)).mode & 0o777;
+          chmodSync(dirname(shared), 0o555);
+          try {
+            const denied = cli(installedScript, temporary, [...args, ...applyFlags(digest)]);
+            assert.equal(denied.status, 1);
+            assert.match(denied.stderr, /Restore write access/);
+            assert.equal(JSON.parse(denied.stderr).previous_install_retained, true);
+            assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
+          } finally {
+            chmodSync(dirname(shared), mode);
+          }
+        }
+        const fault = join(temporary, "deny-removal.mjs");
+        writeFileSync(fault, `
+          import fs from "node:fs";
+          import { syncBuiltinESMExports } from "node:module";
+          const remove = fs.rmSync;
+          fs.rmSync = (path, ...args) => {
+            if (path === ${JSON.stringify(realpathSync(shared))}) throw new Error("test removal denied");
+            return remove(path, ...args);
+          };
+          syncBuiltinESMExports();
+        `);
+        const failed = cli("--import", temporary, [pathToFileURL(fault).href, installedScript, ...args, ...applyFlags(digest)]);
+        assert.equal(failed.status, 1);
+        assert.match(failed.stderr, /test removal denied/);
+        assert.equal(JSON.parse(failed.stderr).release_evidence_replaced, true);
+        const pending = join(dirname(sharedConfig), `.${plugin}.pending-commands.json`);
+        assert.deepEqual(json(pending), ["optional.md"]);
+        assert.equal(existsSync(join(installed.destination, "commands", "optional.md")), false);
+        for (const flags of [["--dry-run"], applyFlags(digest)]) {
+          const retry = cli(installedScript, temporary, [...args, ...flags]);
+          assert.equal(retry.status, 1);
+          assert.match(retry.stderr, /incomplete.*optional\.md.*move/i);
+        }
+        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
+        renameSync(shared, join(temporary, "verified-previous-command.md"));
+        run(installedScript, interrupted, ...applyFlags(digest));
+        assert.equal(existsSync(pending), false);
+        assert.equal(run(installedScript, interrupted, ...applyFlags(digest)).no_op, true);
+        const reused = fixtureRelease(temporary, built, "90.6.0", { extraSkill: true });
+        run(installedScript, reused, ...applyFlags(run(installedScript, reused, "--dry-run").archive_sha256));
+        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.6.0.\n");
         assert.equal(readFileSync(unrelated, "utf8"), "user command");
       }
     });
