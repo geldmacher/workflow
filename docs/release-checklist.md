@@ -1,5 +1,7 @@
 # Development and releases
 
+Before packaging and publication, require both `npm run release-check` and `git diff --check`. Stop on either failure. The release receipt retains `command` for installed readers. It attests only to the named npm check.
+
 This guide is for contributors building or releasing Workflow. To use the plugin, start with [installation](installation.md) and the [working guide](manual-workflow.md).
 
 ## Develop and check changes
@@ -22,9 +24,9 @@ These checks establish package correctness. Use appropriate [behavior exercises]
 
 ## Edit installation documentation
 
-The [installation guide](installation.md) documents the marketplace and the manual release path. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the links and the complete reading flow.
+The [installation guide](installation.md) documents the Marketplace and the direct release installer. During editorial changes, preserve its release selection, verification, safe replacement, activation, and recovery instructions. Check the links and the complete reading flow.
 
-The repository test `tests/installation-guide.test.mjs` executes the guide's first `sh` code block, including checksum failure cases. If you move or edit that example, confirm that the test still exercises the intended snippet. Clearer wording must preserve the installation behavior it describes.
+The repository test `tests/installation-guide.test.mjs` executes the guide's `sh` checksum example, including checksum failure cases. If you move or edit that example, confirm that the test still exercises the intended snippet. Clearer wording must preserve the installation behavior it describes.
 
 ## Release checklist
 

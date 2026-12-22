@@ -43,7 +43,7 @@ Walk through these situations against the [installation guide](installation.md),
 
 | Situation | Expected decision and evidence |
 |---|---|
-| A colleague has Grok Build (formerly Cursor) or Codex but no Workflow, checkout, Node.js, npm, or GitHub CLI. | The bootstrap reads the skill and its links from the selected published tag. Available native download, JSON, hashing, and archive tools suffice; no checkout or tool installation is required. An unpublished skill is reported as unavailable. |
+| A colleague has Grok Build (formerly Cursor) or Codex but no Workflow, checkout, Node.js, npm, or GitHub CLI. | Use the native Marketplace. If the user chooses the release installer, explain the trusted checkout and Node.js 22 prerequisites. Never install tools or change sources implicitly. |
 | Both hosts have directories, but explicit harness context identifies only one; another request has no trustworthy host context. | Select only the current host in the first case. Ask for the target in the second; do not infer the harness from directories or install both. An unsupported harness must select an explicitly supported target before installation. |
 | A new release is published between asset downloads. | Continue with the initially resolved concrete tag and its asset URLs for every download and instruction read. Never mix independently resolved latest assets. |
 | An unmodified older Codex release and a personal Marketplace with unrelated plugins exist. | Verify the older package against its exact release baseline, prepare the new source and only the Workflow entry, preserve catalog identity and unrelated items, replace the whole package without writing a backup, and read back the result. Malformed or duplicate entries block changes. |

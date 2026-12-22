@@ -36,20 +36,21 @@ function assertIdentity(provenance, expectedVersion) {
     || receiptForProvenance(provenance) !== provenance.receipt_sha256) throw new Error("Release identity or receipt differs");
 }
 
-function verifySupportedRelease(directory, host, expectedVersion, provenance, checked) {
+function verifySupportedRelease(directory, host, expectedVersion, provenance, checked, hasSidecar) {
   validateProvenance(provenance);
   assertIdentity(provenance, expectedVersion);
   if (existsSync(join(directory, "RELEASE_NOTES.md")) &&
       sha256(checked("RELEASE_NOTES.md")) !== provenance.release_notes_sha256) {
     throw new Error("RELEASE_NOTES.md differs from provenance");
   }
-  if (provenance.schema === 2 && existsSync(join(directory, SCHEMA1_PROVENANCE_NAME))) {
+  if (provenance.schema === 2 && hasSidecar) {
     assertSchema1Commitment({
       notes: checked("RELEASE_NOTES.md"),
       schema1Bytes: checked(SCHEMA1_PROVENANCE_NAME),
       schema2: provenance,
     });
   }
+  if (!Object.hasOwn(provenance.targets, host)) throw new Error("Release has no target for this host");
   const archive = assetName(host, provenance.version);
   const zip = checked(archive);
   if (sha256(zip) !== provenance.targets[host].archive_sha256) throw new Error("Archive differs from provenance");
@@ -69,23 +70,8 @@ export function verifyRelease(directory, host, expectedVersion) {
   };
   const provenance = JSON.parse(checked("provenance.json").toString("utf8"));
   if (!supportedProvenanceSchema(provenance?.schema)) throw new Error(unsupportedProvenanceSchemaError(provenance?.schema));
-  return verifySupportedRelease(directory, host, expectedVersion, provenance, checked);
-}
-
-export function materializeSchema1View(directory, host, destination) {
-  assertHost(host);
-  if (host === "opencode") throw new Error("schema-1 provenance has no OpenCode target");
-  if (existsSync(destination)) throw new Error("schema-1 view destination already exists");
-  const verified = verifyRelease(directory, host);
-  const schema1Path = join(directory, SCHEMA1_PROVENANCE_NAME);
-  if (!existsSync(schema1Path)) throw new Error(`release is missing ${SCHEMA1_PROVENANCE_NAME}`);
-  const schema1Bytes = readFileSync(schema1Path);
-  const archiveBytes = readFileSync(join(directory, verified.archive));
-  mkdirSync(destination);
-  writeFileSync(join(destination, verified.archive), archiveBytes, { flag: "wx" });
-  writeFileSync(join(destination, "provenance.json"), schema1Bytes, { flag: "wx" });
-  writeFileSync(join(destination, "SHA256SUMS"), `${sha256(archiveBytes)}  ${verified.archive}\n${sha256(schema1Bytes)}  provenance.json\n`, { flag: "wx" });
-  return destination;
+  return verifySupportedRelease(directory, host, expectedVersion, provenance, checked,
+    existsSync(join(directory, SCHEMA1_PROVENANCE_NAME)) || sums.some((line) => line.endsWith("  " + SCHEMA1_PROVENANCE_NAME)));
 }
 
 async function downloadBytes(url, limit, fetcher) {
@@ -222,6 +208,9 @@ export function installRelease(release, {
       original = present(marketplacePath) ? regularFile(marketplacePath) : null;
       marketplace = marketplaceDocument(original, `./.codex/plugins/${PLUGIN_NAME}`);
       installed = codexList(codexBinary, runner, codexEnv);
+      if (!installed && !dryRun && !confirmLocalSource) {
+        throw new Error("Codex CLI is unavailable. Check Plugins Directory and disable any competing copy before adding --confirm-local-source");
+      }
       if (installed) cache = cacheState(installed, marketplace.name, destination, codexHome, { version: provenance.version, entries });
     }
     const marketplaceChange = marketplace && !sameFile(marketplacePath, marketplace.bytes);
@@ -232,7 +221,7 @@ export function installRelease(release, {
     const report = {
       plugin: PLUGIN_NAME, host, version: provenance.version, previous_version: previousVersion, tag: provenance.tag,
       repository: EXPECTED_REPOSITORY, destination, dry_run: dryRun,
-      archive_sha256: archiveHash, local_source_confirmation_required: dryRun && host === "cursor",
+      archive_sha256: archiveHash, local_source_confirmation_required: dryRun && (host === "cursor" || (host === "codex" && !installed)),
       source_changed: !matches, marketplace_changed: Boolean(marketplaceChange),
       opencode_config_changed: Boolean(opencodePlan?.config.change),
       opencode_commands_changed: Boolean(opencodePlan?.commands.change),
@@ -243,6 +232,9 @@ export function installRelease(release, {
       const instructions = ["Apply from this release directory with --archive-sha256 set to the preview's archive_sha256."];
       if (host === "cursor") {
         instructions.push("Check Customize and disable any active Marketplace copy before adding --confirm-local-source.");
+      }
+      if (host === "codex" && !installed) {
+        instructions.push("Codex CLI is unavailable. Check Plugins Directory and disable any competing copy before adding --confirm-local-source.");
       }
       if (replacementReason) {
         instructions.push("Ask the user to approve replacing this installation before adding --replace-existing.");
@@ -341,7 +333,7 @@ export function installRelease(release, {
   }
 }
 
-export async function main(args, { previewDownloadedRelease = false } = {}) {
+export async function main(args) {
   const options = {};
   let releaseDirectory;
   let downloadDirectory;
@@ -351,7 +343,7 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--help") {
-      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256 [--replace-existing]\nAdd --confirm-local-source for Grok Build after checking Customize for an active Marketplace copy.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
+      process.stdout.write(`Usage: node install-release.mjs --host cursor|codex|opencode --release-dir DIR --dry-run\nApply: --host HOST --release-dir DIR --archive-sha256 SHA256 [--replace-existing]\nIf preview requires --confirm-local-source, check Grok Build Customize or Codex Plugins Directory and disable any competing copy first.\nDownload and verify only: --host HOST --download-dir NEW_DIR\nIsolation: --home DIR [--codex-bin /absolute/path/inside/home/driver.mjs]\nRequires Node.js >=22. Releases: ${EXPECTED_REPOSITORY}.\n`);
       return;
     }
     if (arg === "--dry-run") options.dryRun = true;
@@ -373,7 +365,7 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
   if (options.replaceExisting && (!releaseDirectory || options.dryRun)) {
     throw new Error("--replace-existing requires the retained --release-dir after preview and approval");
   }
-  if (options.confirmLocalSource && options.host !== "cursor") throw new Error("--confirm-local-source is only for Grok Build");
+  if (options.confirmLocalSource && options.host === "opencode") throw new Error("--confirm-local-source cannot override OpenCode registration checks");
   if (Boolean(downloadDirectory) && Boolean(releaseDirectory)) throw new Error("Choose a single release directory");
   if (!downloadDirectory && !options.dryRun && !releaseDirectory) throw new Error("Use --release-dir with the archive hash from a preview");
   if (Number(process.versions.node.split(".")[0]) < 22) throw new Error("Node.js 22 or newer is required");
@@ -382,7 +374,7 @@ export async function main(args, { previewDownloadedRelease = false } = {}) {
     mkdirSync(downloadDirectory);
     try {
       const release = await downloadLatest(downloadDirectory, options.host);
-      const result = previewDownloadedRelease ? installRelease(release, { ...options, dryRun: true }) : {
+      const result = {
         status: "downloaded_and_verified", version: release.provenance.version,
         archive_sha256: release.provenance.targets[options.host].archive_sha256,
         host: options.host, directory: downloadDirectory,

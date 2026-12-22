@@ -14,8 +14,9 @@ const plugin = json(join(root, ".cursor-plugin", "plugin.json")).name;
 const slug = plugin.slice("geldmacher-".length);
 const skill = slug === "workflow" ? "install-release" : `${slug}-install-release`;
 const modulePath = (name) => pathToFileURL(join(root, "skills", skill, "scripts", name + ".mjs")).href;
-const { assetName, buildSchema1Artifact, canonicalJson, receiptForProvenance, RELEASE_HOSTS, sha256 } =
+const { assetName, validateProvenance, canonicalJson, receiptForProvenance, RELEASE_HOSTS, sha256 } =
   await import(modulePath("release-format"));
+const { RELEASE_GATE_FORMAT } = await import(modulePath("plugin"));
 const { releaseManifestPath } = await import(modulePath("release-archive"));
 
 function git(...args) {
@@ -51,21 +52,14 @@ function fixtureRelease(rootDir, built, version) {
     release_gate: { command: "npm run release-check", result: "passed" },
     release_notes_sha256: sha256(note), published_assets: names,
   };
-  let releaseNotes = note;
   const checksummed = names.filter((name) => name !== "SHA256SUMS");
-  if (slug === "efficiency") {
-    const schema1 = buildSchema1Artifact(provenance, note);
-    writeFileSync(join(directory, "provenance.schema1.json"), schema1.bytes);
-    checksummed.push("provenance.schema1.json");
-    releaseNotes = schema1.notes;
-    provenance.release_notes_sha256 = sha256(releaseNotes);
-  }
-  if (slug === "design") {
+  if (RELEASE_GATE_FORMAT === "commands") {
+    provenance.release_gate = { commands: ["npm run release-check", "git diff --check"], result: "passed" };
     // Design already has published archives with these two assets ordered differently.
     provenance.published_assets = [...names.slice(0, -2), "SHA256SUMS", "provenance.json"];
   }
   provenance.receipt_sha256 = receiptForProvenance(provenance);
-  writeFileSync(join(directory, "RELEASE_NOTES.md"), releaseNotes);
+  writeFileSync(join(directory, "RELEASE_NOTES.md"), note);
   writeFileSync(join(directory, "provenance.json"), canonicalJson(provenance));
   writeFileSync(join(directory, "SHA256SUMS"), checksummed.map((name) =>
     `${sha256(readFileSync(join(directory, name)))}  ${name}\n`).join(""));
@@ -128,6 +122,27 @@ test("packaged release installer supports preview, install, update and rollback 
   const original = fixtureRelease(temporary, built, "90.1.0");
   const next = fixtureRelease(temporary, built, "90.2.0");
 
+  const doc = json(join(original, "provenance.json"));
+  const changedGate = RELEASE_GATE_FORMAT === "commands"
+    ? { command: "npm run release-check" } : { commands: ["npm run release-check", "git diff --check"] };
+  for (const gate of [{ ...changedGate, result: "passed" }, { ...doc.release_gate, result: "failed" },
+    { ...doc.release_gate, [RELEASE_GATE_FORMAT]: "true" }]) {
+    assert.throws(() => validateProvenance({ ...doc, release_gate: gate }), /release gate/);
+  }
+  await t.test("Codex without a CLI requires confirmation of the active source", async () => {
+    const { installRelease, verifyRelease } = await import(modulePath("install-release"));
+    const home = join(temporary, "missing-cli");
+    mkdirSync(home);
+    const release = verifyRelease(original, "codex");
+    const options = { home, runner: () => ({ error: { code: "ENOENT" } }) };
+    const preview = installRelease(release, { ...options, dryRun: true });
+    assert.equal(preview.local_source_confirmation_required, true);
+    options.archiveSha256 = preview.archive_sha256;
+    assert.throws(() => installRelease(release, options), /--confirm-local-source/);
+    assert.equal(existsSync(preview.destination), false);
+    assert.equal(installRelease(release, { ...options, confirmLocalSource: true }).status, "prepared");
+  });
+
   for (const host of RELEASE_HOSTS) {
     await t.test(host, () => {
       const home = join(temporary, `home-${host}`);
@@ -141,6 +156,9 @@ test("packaged release installer supports preview, install, update and rollback 
         writeFileSync(sharedConfig, '{"skills":["/separate/skills"],"theme":"unrelated"}\n');
       }
       const firstScript = join(original, host, plugin, "skills", skill, "scripts", "install-release.mjs");
+      const obsolete = cli(firstScript, temporary, ["--" + host + "-only", "--dry-run"]);
+      assert.notEqual(obsolete.status, 0);
+      assert.match(obsolete.stderr, /Unsupported argument/);
       const run = (script, directory, ...flags) => {
         const result = cli(script, temporary, [...hostArgs, "--release-dir", directory, ...flags]);
         assert.equal(result.status, 0, result.stderr);
@@ -157,6 +175,14 @@ test("packaged release installer supports preview, install, update and rollback 
         writeFileSync(sharedConfig, originalConfig);
       }
 
+      if (host === "codex") {
+        const state = join(home, "installed.json");
+        writeFileSync(state, canonicalJson([{ name: plugin, pluginId: plugin + "@geldmacher-marketplace" }]));
+        const conflict = cli(firstScript, temporary, [...hostArgs, "--release-dir", original, "--dry-run"]);
+        assert.notEqual(conflict.status, 0);
+        assert.match(conflict.stderr, /another marketplace/);
+        rmSync(state);
+      }
       const preview = run(firstScript, original, "--dry-run");
       assert.equal(preview.status, "preview");
       assert.equal(existsSync(preview.destination), false);
@@ -246,27 +272,17 @@ test("packaged release installer supports preview, install, update and rollback 
       assert.equal(run(installedScript, next, ...applyFlags(nextPreview.archive_sha256)).no_op, true);
       const rollback = run(installedScript, original, "--dry-run");
       assert.match(rollback.replacement_requires_approval, /newer/);
+      const unapproved = cli(installedScript, temporary, [...hostArgs, "--release-dir", original, ...applyFlags(rollback.archive_sha256)]);
+      assert.notEqual(unapproved.status, 0);
+      assert.match(unapproved.stderr, /--replace-existing/);
+      assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.2.0");
       assert.equal(run(installedScript, original, ...applyFlags(rollback.archive_sha256), "--replace-existing").version, "90.1.0");
       assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
 
-      if ((slug === "efficiency" || slug === "security") && host !== "opencode") {
-        const legacy = join(installed.destination, "skills", "install-new-release-from-repo", "scripts", "install-release.mjs");
-        assert.equal(existsSync(join(installed.destination, "skills", "install-new-release-from-repo", "SKILL.md")), false);
-        assert.equal(run(legacy, next, "--dry-run").version, "90.2.0");
-      }
+      assert.equal(existsSync(join(installed.destination, "skills", "install-new-release-from-repo")), false);
+      assert.equal(existsSync(join(dirname(installedScript), "upgrade-from-schema1.mjs")), false);
+      assert.equal(run(installedScript, next, ...applyFlags(nextPreview.archive_sha256)).version, "90.2.0");
     });
-  }
-
-  if (slug === "design") {
-    const legacy = join(root, "scripts", "install-release-from-repo.mjs");
-    const home = join(temporary, "legacy-design");
-    mkdirSync(home);
-    const result = cli(legacy, temporary, ["--cursor-only", "--home", home, "--release-dir", next, "--dry-run"]);
-    assert.equal(result.status, 0, result.stderr);
-    const preview = JSON.parse(result.stdout);
-    assert.equal(preview.host, "cursor");
-    assert.equal(preview.version, "90.2.0");
-    assert.equal(existsSync(preview.destination), false);
   }
 });
 

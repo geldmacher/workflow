@@ -1,8 +1,9 @@
 import { inflateRawSync } from "node:zlib";
 import { PLUGIN_NAME, contentSummary } from "./release-format.mjs";
+import { MAX_EXPANDED_MIB, ALLOW_HOST_AGENTS } from "./plugin.mjs";
 
 const maxArchive = 64 * 1024 * 1024;
-const maxExpanded = 128 * 1024 * 1024;
+const maxExpanded = MAX_EXPANDED_MIB * 1024 * 1024;
 
 // Read only the ordinary, single-disk ZIP format emitted by the release publisher.
 // No archive-controlled path is passed to an external extractor.
@@ -107,7 +108,7 @@ export function verifyArchive(zip, provenance, host) {
   if (host !== "cursor") {
     forbidden.add("rules");
     // Design ships native reviewers in Codex and role files referenced by its OpenCode skills.
-    if (PLUGIN_NAME !== "geldmacher-design") forbidden.add("agents");
+    if (!ALLOW_HOST_AGENTS) forbidden.add("agents");
   }
   if (entries.some(({ relativePath }) => forbidden.has(relativePath.split("/")[0]))) throw new Error("Release contains a foreign or development component");
   return entries;

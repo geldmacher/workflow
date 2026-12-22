@@ -413,6 +413,8 @@ function samePreparedSet(first, second) {
 
 function defaultReleaseGate(root, runner) {
   runChecked(runner, "npm", ["run", "release-check"], { cwd: root }, "npm run release-check");
+  runChecked(runner, "git", ["diff", "--check"], { cwd: root }, "git diff --check");
+  // Existing installed readers require the singular command field.
   return { command: "npm run release-check", result: "passed" };
 }
 
@@ -623,17 +625,28 @@ function verifyRemoteRelease(root, runner, directory, provenance, expectedHashes
   return view;
 }
 
-export function publishRelease(receipt, {
+// A separate publish invocation must recheck the bound checkout. The single
+// release transaction already gated and fingerprinted this exact candidate.
+export function publishRelease(receipt, options = {}) {
+  return publishPreparedRelease(receipt, options, true);
+}
+
+function publishPreparedRelease(receipt, {
   root = defaultRoot,
   releaseRoot = join(root, ".build", "releases"),
   runner = defaultRunner,
-} = {}) {
+}, recheck) {
   if (!/^[0-9a-f]{64}$/.test(receipt ?? "")) throw new Error("publish requires one lowercase SHA-256 receipt");
   const source = sourceState(resolve(root), runner, { requireClean: true, requireReleaseCut: true });
   const directory = releaseDirectory(releaseRoot, source.version);
   const prepared = verifyPreparedRelease(directory, receipt);
   const provenance = prepared.provenance;
   assertSourceBinding(source, provenance, "prepared release differs from the current repository");
+  if (recheck) {
+    defaultReleaseGate(resolve(root), runner);
+    const checked = sourceState(resolve(root), runner, { requireClean: true, requireReleaseCut: true });
+    assertSameSource(source, checked, "release gate drifted from the prepared source");
+  }
   const publicationDirectory = mkdtempSync(join(tmpdir(), "workflow-release-publish-"));
   try {
     for (const name of provenance.published_assets) copyFileSync(join(directory, name), join(publicationDirectory, name));
@@ -1046,7 +1059,7 @@ export function completeRelease({
   if (verifiedMain !== source.commit || verifiedTag !== source.commit) {
     throw new Error("atomic push did not bind origin/main and the release tag to the release commit");
   }
-  const published = publishRelease(prepared.receipt, { root: resolvedRoot, releaseRoot, runner });
+  const published = publishPreparedRelease(prepared.receipt, { root: resolvedRoot, releaseRoot, runner }, false);
   return {
     action: "release",
     status: published.status,

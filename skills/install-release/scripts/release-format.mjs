@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { PLUGIN_NAME } from "./plugin.mjs";
+import { PLUGIN_NAME, RELEASE_GATE_FORMAT } from "./plugin.mjs";
 export { PLUGIN_NAME, EXPECTED_REPOSITORY } from "./plugin.mjs";
 export const RELEASE_HOSTS = Object.freeze(["cursor", "codex", "opencode"]);
-// provenance.json stays schema 2. Fielded 3.11.0–4.0.3 updaters reject any other
-// document in that filename, and fielded 3.6.0–3.10.0 updaters accept only schema 1.
+// Read retained evidence from old releases without producing new schema-1 assets.
 export const PROVENANCE_SCHEMA = 2;
 export const SCHEMA1_PROVENANCE_NAME = "provenance.schema1.json";
 export const SCHEMA1_COMMITMENT_LABEL = "schema-1 provenance sha256:";
@@ -30,18 +29,6 @@ export function unsupportedProvenanceSchemaError(schema) {
 
 export function publishedAssetNames(version, hosts = RELEASE_HOSTS) {
   return [...hosts.map((host) => assetName(host, version)), "RELEASE_NOTES.md", "provenance.json", "SHA256SUMS"];
-}
-
-export function releaseBundleNames(provenance) {
-  if (!Array.isArray(provenance?.published_assets)) throw new Error("provenance published asset set is invalid");
-  const names = [...provenance.published_assets];
-  const extras = [];
-  if (provenance.schema === 2 && !names.includes(SCHEMA1_PROVENANCE_NAME)) extras.push(SCHEMA1_PROVENANCE_NAME);
-  if (extras.length === 0) return names;
-  const checksum = names.indexOf("SHA256SUMS");
-  if (checksum === -1) names.push(...extras);
-  else names.splice(checksum, 0, ...extras);
-  return names;
 }
 
 export function sha256(value) {
@@ -100,33 +87,6 @@ export function shaField(value, label, lengths = [64]) {
   if (!lengths.some((length) => new RegExp(`^[0-9a-f]{${length}}$`).test(value ?? ""))) throw new Error(`${label} must be a lowercase hexadecimal digest`);
 }
 
-export function buildSchema1Artifact(schema2, notesPrefix) {
-  if (schema2?.schema !== 2) throw new Error("schema-1 artifact requires schema 2 provenance");
-  if (typeof notesPrefix !== "string" || !notesPrefix.endsWith("\n") || notesPrefix.includes(SCHEMA1_COMMITMENT_LABEL)) {
-    throw new Error("release notes prefix is invalid");
-  }
-  const document = {
-    schema: 1,
-    kind: schema2.kind,
-    plugin: schema2.plugin,
-    version: schema2.version,
-    tag: schema2.tag,
-    repository: schema2.repository,
-    source: structuredClone(schema2.source),
-    release_gate: structuredClone(schema2.release_gate),
-    release_notes_sha256: sha256(notesPrefix),
-    targets: {
-      cursor: structuredClone(schema2.targets.cursor),
-      codex: structuredClone(schema2.targets.codex),
-    },
-    published_assets: publishedAssetNames(schema2.version, PROVENANCE_HOSTS[1]),
-  };
-  document.receipt_sha256 = receiptForProvenance(document);
-  validateProvenance(document);
-  const bytes = canonicalJson(document);
-  return { document, bytes, notes: `${notesPrefix}${SCHEMA1_COMMITMENT_LABEL} ${sha256(bytes)}\n` };
-}
-
 export function assertSchema1Commitment({ notes, schema1Bytes, schema2 }) {
   const text = Buffer.isBuffer(notes) ? notes.toString("utf8") : String(notes);
   const artifact = Buffer.isBuffer(schema1Bytes) ? schema1Bytes.toString("utf8") : String(schema1Bytes);
@@ -178,9 +138,11 @@ export function validateProvenance(provenance) {
   if (provenance.source.clean !== true) throw new Error("provenance source must be clean");
   shaField(provenance.source.commit_sha, "provenance commit", [40, 64]);
   shaField(provenance.source.tree_sha, "provenance tree", [40, 64]);
-  exactKeys(provenance.release_gate, ["command", "result"], "provenance release gate");
-  if (provenance.release_gate.command !== "npm run release-check" || provenance.release_gate.result !== "passed") {
-    throw new Error("provenance release gate must record a passed npm run release-check");
+  const gate = provenance.release_gate;
+  exactKeys(gate, [RELEASE_GATE_FORMAT, "result"], "provenance release gate");
+  const expected = RELEASE_GATE_FORMAT === "commands" ? ["npm run release-check", "git diff --check"] : "npm run release-check";
+  if (JSON.stringify(gate[RELEASE_GATE_FORMAT]) !== JSON.stringify(expected) || gate.result !== "passed") {
+    throw new Error("provenance release gate does not record the required passed checks");
   }
   shaField(provenance.release_notes_sha256, "release notes hash");
   shaField(provenance.receipt_sha256, "release receipt");
