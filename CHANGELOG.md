@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 8.2.5
+
 - Link from the packaged installation guide to the matching release tag so older installations keep their own instructions.
 - Limit the OpenCode delegation note exclusion to Auto-Work. Validate the bytes of unchanged package files, including shared references and installer scripts.
 
