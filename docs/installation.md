@@ -45,7 +45,7 @@ Add `--confirm-local-source` only when the preview requires it. Disable competin
 
 The installer requires a complete schema 3 release. It verifies the archive, checksums, provenance and release notes. Updates require an intact installation and matching evidence. After a failed write, inspect the reported paths and retry the current release. If verification fails, follow the clean reinstall steps above.
 
-If OpenCode cannot remove an old command, restore write access and preview again. An interrupted update can leave `.geldmacher-workflow.pending-commands.json` beside the plugin. It lists command names only. If the preview reports incomplete registration, compare each listed file with the previous package. Save edits and move only confirmed old plugin commands outside the commands directory. Stop if ownership is unclear. Leave the pending file in place, preview again and apply the current version. Successful registration clears the file.
+If OpenCode cannot write or remove a command, restore write access and preview again. An interrupted update can leave `.geldmacher-workflow.pending-commands.json` beside the plugin. It lists command names only. If the preview reports incomplete registration, compare each listed file with the previous package. Save edits and move only confirmed old plugin commands outside the commands directory. Stop if ownership is unclear. Leave the pending file in place, preview again and apply the current version. Successful registration clears the file.
 
 ## Finish installation
 

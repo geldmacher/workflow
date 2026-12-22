@@ -497,54 +497,72 @@ test("packaged release installer supports preview, clean installation and forwar
         assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
         assert.equal(readFileSync(unrelated, "utf8"), "user command");
 
-        // Fail after package replacement, with no other command changes to mask a false no-op.
-        const interrupted = fixtureRelease(temporary, built, "90.5.0", { commandVersion: "90.4.0" });
-        const digest = run(installedScript, interrupted, "--dry-run").archive_sha256;
-        const args = [...hostArgs, "--release-dir", interrupted];
-        if (process.platform !== "win32" && process.getuid() !== 0) {
-          const mode = statSync(dirname(shared)).mode & 0o777;
-          chmodSync(dirname(shared), 0o555);
-          try {
-            const denied = cli(installedScript, temporary, [...args, ...applyFlags(digest)]);
-            assert.equal(denied.status, 1);
-            assert.match(denied.stderr, /Restore write access/);
-            assert.equal(JSON.parse(denied.stderr).previous_install_retained, true);
-            assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
-          } finally {
-            chmodSync(dirname(shared), mode);
-          }
-        }
-        const fault = join(temporary, "deny-removal.mjs");
-        writeFileSync(fault, `
-          import fs from "node:fs";
-          import { syncBuiltinESMExports } from "node:module";
-          const remove = fs.rmSync;
-          fs.rmSync = (path, ...args) => {
-            if (path === ${JSON.stringify(realpathSync(shared))}) throw new Error("test removal denied");
-            return remove(path, ...args);
-          };
-          syncBuiltinESMExports();
-        `);
-        const failed = cli("--import", temporary, [pathToFileURL(fault).href, installedScript, ...args, ...applyFlags(digest)]);
-        assert.equal(failed.status, 1);
-        assert.match(failed.stderr, /test removal denied/);
-        assert.equal(JSON.parse(failed.stderr).release_evidence_replaced, true);
+        // Keep the main command identical so each attempt changes only optional.md.
         const pending = join(dirname(sharedConfig), `.${plugin}.pending-commands.json`);
-        assert.deepEqual(json(pending), ["optional.md"]);
-        assert.equal(existsSync(join(installed.destination, "commands", "optional.md")), false);
-        for (const flags of [["--dry-run"], applyFlags(digest)]) {
-          const retry = cli(installedScript, temporary, [...args, ...flags]);
-          assert.equal(retry.status, 1);
-          assert.match(retry.stderr, /incomplete.*optional\.md.*move/i);
+        for (const [version, operation] of [["90.5.0", "replace"], ["90.6.0", "remove"]]) {
+          const interrupted = fixtureRelease(temporary, built, version, {
+            extraSkill: operation === "replace", commandVersion: "90.4.0",
+          });
+          const before = readFileSync(shared, "utf8");
+          const packaged = join(installed.destination, "commands", "optional.md");
+          const digest = run(installedScript, interrupted, "--dry-run").archive_sha256;
+          const args = [...hostArgs, "--release-dir", interrupted];
+          if (process.platform !== "win32" && process.getuid() !== 0) {
+            const mode = statSync(dirname(shared)).mode & 0o777;
+            chmodSync(dirname(shared), 0o555);
+            try {
+              for (const flags of [["--dry-run"], applyFlags(digest)]) {
+                const denied = cli(installedScript, temporary, [...args, ...flags]);
+                assert.equal(denied.status, 1);
+                assert.match(denied.stderr, /Restore write access/);
+                assert.equal(JSON.parse(denied.stderr).previous_install_retained, true);
+                assert.equal(readFileSync(shared, "utf8"), before);
+                assert.equal(readFileSync(packaged, "utf8"), before);
+                assert.equal(existsSync(pending), false);
+              }
+            } finally {
+              chmodSync(dirname(shared), mode);
+            }
+          }
+          // Force a late failure after the package and its evidence have both been replaced.
+          const fault = join(temporary, `deny-${operation}.mjs`);
+          writeFileSync(fault, `
+            import fs from "node:fs";
+            import { syncBuiltinESMExports } from "node:module";
+            const target = ${JSON.stringify(realpathSync(shared))};
+            const method = ${JSON.stringify(operation === "replace" ? "renameSync" : "rmSync")};
+            const original = fs[method];
+            fs[method] = (...args) => {
+              if (args[method === "renameSync" ? 1 : 0] === target) throw new Error("test write denied");
+              return original(...args);
+            };
+            syncBuiltinESMExports();
+          `);
+          const failed = cli("--import", temporary, [pathToFileURL(fault).href, installedScript, ...args, ...applyFlags(digest)]);
+          assert.equal(failed.status, 1);
+          assert.match(failed.stderr, /test write denied/);
+          assert.equal(JSON.parse(failed.stderr).release_evidence_replaced, true);
+          assert.deepEqual(json(pending), ["optional.md"]);
+          if (operation === "remove") assert.equal(existsSync(packaged), false);
+          else assert.equal(readFileSync(packaged, "utf8"), `Load optional for ${version}.\n`);
+          for (const flags of [["--dry-run"], applyFlags(digest)]) {
+            const retry = cli(installedScript, temporary, [...args, ...flags]);
+            assert.equal(retry.status, 1);
+            assert.match(retry.stderr, /incomplete.*optional\.md.*move/i);
+          }
+          assert.equal(readFileSync(shared, "utf8"), before);
+          renameSync(shared, join(temporary, `verified-previous-${operation}.md`));
+          const retry = run(installedScript, interrupted, "--dry-run");
+          assert.equal(retry.archive_sha256, digest);
+          assert.equal(run(installedScript, interrupted, ...applyFlags(digest)).no_op, false);
+          assert.equal(existsSync(pending), false);
+          if (operation === "remove") assert.equal(existsSync(shared), false);
+          else assert.equal(readFileSync(shared, "utf8"), `Load optional for ${version}.\n`);
+          assert.equal(run(installedScript, interrupted, ...applyFlags(digest)).no_op, true);
         }
-        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.4.0.\n");
-        renameSync(shared, join(temporary, "verified-previous-command.md"));
-        run(installedScript, interrupted, ...applyFlags(digest));
-        assert.equal(existsSync(pending), false);
-        assert.equal(run(installedScript, interrupted, ...applyFlags(digest)).no_op, true);
-        const reused = fixtureRelease(temporary, built, "90.6.0", { extraSkill: true });
+        const reused = fixtureRelease(temporary, built, "90.7.0", { extraSkill: true });
         run(installedScript, reused, ...applyFlags(run(installedScript, reused, "--dry-run").archive_sha256));
-        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.6.0.\n");
+        assert.equal(readFileSync(shared, "utf8"), "Load optional for 90.7.0.\n");
         assert.equal(readFileSync(unrelated, "utf8"), "user command");
       }
     });

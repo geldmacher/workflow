@@ -245,8 +245,8 @@ export function commandSourcesFromEntries(entries) {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-// A replaced package no longer proves ownership of retired commands. Keep only
-// their names until registration succeeds. A pending name never authorizes deletion.
+// After a swap, the new package cannot identify previous commands that were
+// replaced or removed. A pending name never authorizes deletion.
 export function checkPendingOpenCodeCommands(home, plugin) {
   const paths = openCodePaths(home, plugin);
   const pending = readSharedFile(home, paths.pending);
@@ -271,8 +271,8 @@ export function checkPendingOpenCodeCommands(home, plugin) {
 }
 
 export function beginOpenCodeSwap(plan) {
-  if (!plan.commands.retiring) return;
   const changed = plan.commands.files.filter((file) => file.change && file.currentBytes !== null);
+  if (!changed.length) return;
   const bytes = jsonBytes(changed.map((file) => file.name));
   atomicWrite(plan.home, plan.paths.pending, bytes, plan.pending ?? { bytes: null, mode: null }, 0o600);
   plan.pending = { bytes, mode: 0o600 };
@@ -306,7 +306,7 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
   }
   const registered = openCodeSkillRegistered(json.document, skillsPath, home) || openCodeSkillRegistered(jsonc.document, skillsPath, home);
   const bytes = registered ? null : jsonBytes(updateOpenCodeDocument(json.document, skillsPath, home));
-  // Capture removals while the previous package still proves command ownership.
+  // Check replacements and removals while the previous package still proves ownership.
   assertPath(home, paths.packageDir);
   const installedNames = ownedOpenCodeCommands(paths.packageDir, plugin).names;
   const pending = checkPendingOpenCodeCommands(home, plugin);
@@ -322,11 +322,11 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
     }
     return { name, destination, nextBytes, currentBytes, mode, change };
   });
-  const retiring = files.some((file) => file.change && file.nextBytes === null);
-  if (retiring) {
+  const change = files.some((file) => file.change);
+  if (change && lstatExists(paths.commands)) {
     // Fail before replacing the package when the command directory is already read-only.
     try { accessSync(paths.commands, constants.W_OK); } catch (error) {
-      throw new Error(`Cannot retire OpenCode commands. Restore write access to ${paths.commands} and retry. ${error.message}`, { cause: error });
+      throw new Error(`Cannot update OpenCode commands. Restore write access to ${paths.commands} and retry. ${error.message}`, { cause: error });
     }
   }
   return {
@@ -337,7 +337,7 @@ export function planOpenCodeChanges({ home, plugin, commandSources, env = proces
     skillsPath,
     paths,
     config: { change: bytes !== null, registered, originalBytes: json.bytes, mode: json.mode, bytes },
-    commands: { change: files.some((file) => file.change), files, retiring },
+    commands: { change, files },
   };
 }
 

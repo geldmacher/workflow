@@ -102,33 +102,45 @@ test("OpenCode preserves a retiring command if its permissions change after prev
   assert.equal(lstatSync(shared).mode & 0o777, 0o600);
 });
 
-test("a failed retirement blocks a false no-op until the previous command is cleared", (t) => {
-  const item = fixture();
-  t.after(() => rmSync(item.root, { recursive: true, force: true }));
-  const options = { ...metadata(item.repository), home: item.home, hosts: ["opencode"], env: {} };
-  const paths = deploymentPaths(item.home, plugin);
-  const source = join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "optional.md");
-  const shared = join(paths.opencodeCommands, "optional.md");
-  writeFileSync(source, "original");
-  deployPreparedTargets(options);
-  rmSync(source);
-  assert.throws(() => deployPreparedTargets({ ...options, simulateFailure: "after-opencode-commands" }),
-    /simulated failure after OpenCode command update/);
-  assert.equal(existsSync(join(paths.opencode, "commands", "optional.md")), false);
-  assert.equal(readFileSync(shared, "utf8"), "original");
-  for (const dryRun of [true, false]) {
-    assert.throws(() => deployPreparedTargets({ ...options, dryRun }), /incomplete.*optional\.md.*move/i);
-  }
-  writeFileSync(shared, "user edit");
-  assert.throws(() => deployPreparedTargets(options), /incomplete.*optional\.md/i);
-  assert.equal(readFileSync(shared, "utf8"), "user edit");
-  rmSync(shared);
-  deployPreparedTargets(options);
-  assert.equal(deployPreparedTargets(options).no_op, true);
-  writeFileSync(source, "replacement");
-  deployPreparedTargets(options);
-  assert.equal(readFileSync(shared, "utf8"), "replacement");
-});
+for (const operation of ["add", "replace", "remove"]) {
+  test(`OpenCode can recover and update after an interrupted command change (${operation})`, (t) => {
+    const item = fixture();
+    t.after(() => rmSync(item.root, { recursive: true, force: true }));
+    const options = { ...metadata(item.repository), home: item.home, hosts: ["opencode"], env: {} };
+    const paths = deploymentPaths(item.home, plugin);
+    const source = join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "optional.md");
+    const shared = join(paths.opencodeCommands, "optional.md");
+    const installed = join(paths.opencode, "commands", "optional.md");
+    if (operation !== "add") writeFileSync(source, "original");
+    deployPreparedTargets(options);
+    if (operation === "remove") rmSync(source);
+    else writeFileSync(source, "updated");
+    assert.throws(() => deployPreparedTargets({ ...options, simulateFailure: "after-opencode-commands" }),
+      /simulated failure after OpenCode command update/);
+    if (operation === "remove") assert.equal(existsSync(installed), false);
+    else assert.equal(readFileSync(installed, "utf8"), "updated");
+    if (operation === "add") {
+      assert.equal(existsSync(shared), false);
+      assert.equal(deployPreparedTargets({ ...options, dryRun: true }).opencode.command_change, true);
+    } else {
+      assert.equal(readFileSync(shared, "utf8"), "original");
+      for (const dryRun of [true, false]) {
+        assert.throws(() => deployPreparedTargets({ ...options, dryRun }), /incomplete.*optional\.md.*move/i);
+      }
+      writeFileSync(shared, "user edit");
+      assert.throws(() => deployPreparedTargets(options), /incomplete.*optional\.md/i);
+      assert.equal(readFileSync(shared, "utf8"), "user edit");
+      rmSync(shared);
+    }
+    assert.equal(deployPreparedTargets(options).no_op, false);
+    if (operation === "remove") assert.equal(existsSync(shared), false);
+    else assert.equal(readFileSync(shared, "utf8"), "updated");
+    assert.equal(deployPreparedTargets(options).no_op, true);
+    writeFileSync(source, "next release");
+    deployPreparedTargets(options);
+    assert.equal(readFileSync(shared, "utf8"), "next release");
+  });
+}
 
 for (const kind of ["config", "command"]) {
   test(`OpenCode preserves concurrent ${kind} edits while writing the temporary file`, (t) => {
@@ -1051,7 +1063,7 @@ test("OpenCode config and command modes survive a failed deploy and uninstall", 
     assert.equal(lstatSync(command).mode & 0o777, 0o640);
     assertNoBackupPaths(item.home);
     // The failed update kept the new package. Preserve the restored, older shared command until inspected.
-    assert.throws(() => deployPreparedTargets(options), /OpenCode command plan-work\.md already exists/);
+    assert.throws(() => deployPreparedTargets(options), /Incomplete OpenCode registration.*plan-work\.md.*move/);
     assert.equal(readFileSync(command, "utf8"), originalCommand);
     writeFileSync(command, readFileSync(join(paths.opencode, "commands", "plan-work.md")));
     deployPreparedTargets(options);
