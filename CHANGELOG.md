@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Link from the packaged installation guide to the matching release tag so older installations keep their own instructions.
+- Limit the OpenCode delegation note exclusion to Auto-Work. Validate the bytes of unchanged package files, including shared references and installer scripts.
+
 ## 8.2.4
 
 - Ship smaller plugin packages by omitting non-runtime documentation, README files, and unreferenced logos. Runtime skills, references, commands, legal notices, and the packaged installation guide stay in place; links in that guide to the omitted human guides now open the matching files on GitHub.

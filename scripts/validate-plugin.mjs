@@ -93,9 +93,15 @@ export function validateTarget(root, host, version, sourceRoot = defaultRoot) {
       if (/\.(?:[cm]?js|py|sh)$/.test(item) || /^(?:dist|hooks|src|schemas|node_modules|scripts)\//.test(item) || /(?:^|\/)\.?mcp\.json$/.test(item)) failures.push(`unexpected runtime content: ${item}`);
       if (/\.md$/.test(item) && /yaml workflow-authority|Schema[- ]6|seal_artifacts|workflow_prepare|validate-artifact/.test(readFileSync(path, "utf8"))) failures.push(`obsolete Workflow instructions: ${item}`);
     }
-    const inventory = packageEntries(sourceRoot, host).map(entry => entry.target).sort();
+    const entries = packageEntries(sourceRoot, host);
+    const inventory = entries.map(entry => entry.target).sort();
     const actual = files(root).map((path) => relative(root, path)).sort();
     if (inventory.join() !== actual.join()) failures.push("target inventory does not cover exact package contents");
+    for (const { kind, target, source } of entries) {
+      if (kind === "copy" && existsSync(join(root, target)) && !readFileSync(join(root, target)).equals(readFileSync(source))) {
+        failures.push(`${target}: packaged file differs from source`);
+      }
+    }
     failures.push(...checkMarkdownLinks(root));
   } catch (error) { failures.push(error.message); }
   return failures;

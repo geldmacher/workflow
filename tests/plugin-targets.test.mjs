@@ -39,6 +39,20 @@ test("all host packages are reproducible, closed, and contain only the release i
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 
+test("validation catches changed runtime files even when paths and links still resolve", () => {
+  const parent = temp();
+  try {
+    const built = buildPluginTargets(parent);
+    for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
+      const root = built[host].path;
+      for (const path of ["references/workflow.md", "skills/install-release/scripts/release-archive.mjs"]) {
+        writeFileSync(join(root, path), "truncated\n");
+        assert.ok(validateTarget(root, host, built.version).some(error => error.includes(path) && error.includes("source")), host);
+      }
+    }
+  } finally { rmSync(parent, { recursive: true, force: true }); }
+});
+
 test("Grok Build and Codex host instructions keep their plan-implementation contracts", () => {
   assert.equal(hostInstruction("cursor", "plan-work"), "For standalone planning, stay read-only and use the native Grok Build or Cursor plan when Plan Mode is active or the host requires it. Do not request a mode switch only to satisfy formatting. Never bypass an actual host read-only mode. Direct the human to check it and use the built-in plan implementation (Grok Build: click to build the plan; Cursor may still show Implement Plan), then commission /review-work in Ask Mode. When Plan mode is not used, /implement-work applies a supplied plan artefact. Within expressly commissioned Auto-Work, use its plan approval rules and native execution without requesting a manual phase-mode switch.");
   assert.equal(hostInstruction("codex", "plan-work"), "For standalone planning, stay read-only. When Codex Plan mode is active or the host requires it, return the complete plan inside one native <proposed_plan> block. Do not request a mode switch only to satisfy that format. Never bypass an actual host read-only mode. Direct the human to check the plan and use Implement Plan, then commission $review-work. When Plan mode is not used, $implement-work applies a supplied plan artefact. Within expressly commissioned Auto-Work, apply its Light or Dark plan approval rules.");
@@ -131,9 +145,15 @@ test("non-runtime docs and README stay in the repository while license notices a
     const license = notice.slice(notice.indexOf("MIT License\n"));
     assert.equal(createHash("sha256").update(license).digest("hex"), "bc957ca6bee02792566a1a028d105e02e247c6e77cf057061674273da77b200e");
     writeFileSync(join(root, "docs/future-methodology.md"), "# Repository methodology\n\nPonytail\n");
-    const expectedInstallation = readFileSync(join(root, "docs/installation.md"), "utf8")
-      .replaceAll("(manual-workflow.md)", "(https://github.com/geldmacher/workflow/blob/main/docs/manual-workflow.md)")
-      .replaceAll("(auto-work.md)", "(https://github.com/geldmacher/workflow/blob/main/docs/auto-work.md)");
+    const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
+    const guide = join(root, "docs/installation.md");
+    const source = readFileSync(guide, "utf8") + '\n[More](./manual-workflow.md#start "Details")\n';
+    writeFileSync(guide, source);
+    const base = `https://github.com/geldmacher/workflow/blob/v${version}/docs`;
+    const expectedInstallation = source
+      .replaceAll("(manual-workflow.md)", `(${base}/manual-workflow.md)`)
+      .replaceAll("(auto-work.md)", `(${base}/auto-work.md)`)
+      .replace('(./manual-workflow.md#start "Details")', `(${base}/manual-workflow.md#start "Details")`);
     const built = buildPluginTargets(join(parent, "packages"), root);
     for (const host of ["cursor", "codex", "agent-plugins", "opencode"]) {
       const packageRoot = built[host].path;
@@ -159,6 +179,7 @@ test("playbook references are complete and nested skill references survive every
   const parent = temp();
   try {
     const root = sourceFixture(parent);
+    writeFileSync(join(root, "skills/verification-work/references/opencode.md"), "Shared reference with a matching basename.\n");
     const referencePath = "skills/engineering-work/references";
     const playbooks = ["investigation", "runtime-forensics", "trace-forensics", "bug-fix", "feature", "refactoring", "performance", "hillclimb", "prototype", "visual-parity", "skill-authoring", "evaluation", "session-pickup", "pause-safely"];
     assert.deepEqual(files(join(root, referencePath)).map((path) => relative(join(root, referencePath), path)).sort(), [...playbooks.map((id) => `${id}.md`), "catalog.md"].sort());
