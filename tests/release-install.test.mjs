@@ -162,6 +162,10 @@ test("packaged release installer supports preview, clean installation and forwar
   const next = fixtureRelease(temporary, built, "90.2.0", { extraSkill: true });
 
   const doc = json(join(original, "provenance.json"));
+  const releaseSums = readFileSync(join(original, "SHA256SUMS"), "utf8");
+  function mismatchedSums(host, other) {
+    return releaseSums.replace(doc.targets[other].archive_sha256, doc.targets[host].archive_sha256);
+  }
   for (const schema of [1, 2, "3", 4]) {
     assert.throws(() => validateProvenance({ ...doc, schema }), /schema/);
   }
@@ -231,28 +235,50 @@ test("packaged release installer supports preview, clean installation and forwar
     }
   });
 
-  await t.test("download verifies all required files and rejects historical receipts", async () => {
-    const { downloadLatest, verifyRelease } = await import(modulePath("install-release"));
+  await t.test("download checks every archive checksum while fetching only the selected ZIP", async () => {
+    const { downloadLatest } = await import(modulePath("install-release"));
     const base = `https://github.com/${doc.repository}/releases/download/${doc.tag}/`;
-    const directory = join(temporary, "download");
-    mkdirSync(directory);
     const assets = doc.published_assets.map((name) => ({ name, browser_download_url: base + name }));
-    const fetcher = async (url) => {
-      if (url === `https://api.github.com/repos/${doc.repository}/releases/latest`) {
-        return Response.json({ tag_name: doc.tag, prerelease: false, draft: false, assets });
+    for (const host of RELEASE_HOSTS) {
+      const selected = doc.targets[host].archive;
+      const download = (sums = releaseSums) => downloadLatest(mkdtempSync(join(temporary, "download-")), host, async (url) => {
+        if (url === `https://api.github.com/repos/${doc.repository}/releases/latest`) {
+          return Response.json({ tag_name: doc.tag, prerelease: false, draft: false, assets });
+        }
+        assert.ok(url.startsWith(base));
+        const name = url.slice(base.length);
+        if (name.endsWith(".zip")) assert.equal(name, selected);
+        return new Response(name === "SHA256SUMS" ? sums : readFileSync(join(original, name)));
+      });
+      assert.deepEqual((await download()).provenance, doc);
+      for (const other of RELEASE_HOSTS.filter((name) => name !== host)) {
+        await assert.rejects(download(mismatchedSums(host, other)), (error) =>
+          error.message.includes("SHA256SUMS") && error.message.includes(doc.targets[other].archive));
       }
-      assert.ok(url.startsWith(base));
-      return new Response(readFileSync(join(original, url.slice(base.length))));
-    };
-    const release = await downloadLatest(directory, "cursor", fetcher);
-    assert.deepEqual(release.provenance, doc);
-    const sums = readFileSync(join(directory, "SHA256SUMS"), "utf8");
+    }
+  });
+
+  await t.test("verification rejects inconsistent checksum inventories and historical receipts", async () => {
+    const { verifyRelease } = await import(modulePath("install-release"));
+    const directory = mkdtempSync(join(temporary, "historical-"));
+    for (const name of ["provenance.json", "RELEASE_NOTES.md", doc.targets.cursor.archive]) {
+      cpSync(join(original, name), join(directory, name));
+    }
+    const checksums = join(directory, "SHA256SUMS");
+    const lines = releaseSums.trimEnd().split("\n");
+    writeFileSync(checksums, [...lines].reverse().join("\r\n"));
+    assert.deepEqual(verifyRelease(directory, "cursor").provenance, doc);
+    for (const invalid of [lines.slice(1), [...lines, lines[0]], [...lines, "malformed"],
+      [...lines, `${sha256("extra")}  extra.zip`]]) {
+      writeFileSync(checksums, invalid.join("\n"));
+      assert.throws(() => verifyRelease(directory, "cursor"), /SHA256SUMS/);
+    }
     for (const schema of [1, 2]) {
       const old = { ...doc, schema };
       old.receipt_sha256 = receiptForProvenance(old);
       const bytes = canonicalJson(old);
       writeFileSync(join(directory, "provenance.json"), bytes);
-      writeFileSync(join(directory, "SHA256SUMS"), sums.replace(sha256(canonicalJson(doc)), sha256(bytes)));
+      writeFileSync(checksums, releaseSums.replace(sha256(canonicalJson(doc)), sha256(bytes)));
       assert.throws(() => verifyRelease(directory, "cursor"), /schema/);
     }
   });
@@ -348,6 +374,30 @@ test("packaged release installer supports preview, clean installation and forwar
 
       const installedScript = join(installed.destination, "skills", skill, "scripts", "install-release.mjs");
       const nextPreview = run(installedScript, next, "--dry-run");
+      const state = join(dirname(installed.destination), `.${plugin}.release`);
+      const checksums = join(state, "SHA256SUMS");
+      const originalSums = readFileSync(checksums);
+      const other = RELEASE_HOSTS.find((name) => name !== host);
+      const inconsistent = mismatchedSums(host, other);
+      writeFileSync(checksums, inconsistent);
+      try {
+        for (const [directory, flags] of [
+          [original, applyFlags(preview.archive_sha256)],
+          [next, ["--dry-run"]],
+          [next, applyFlags(nextPreview.archive_sha256)],
+        ]) {
+          const result = cli(installedScript, temporary, [...hostArgs, "--release-dir", directory, ...flags]);
+          assert.equal(result.status, 1);
+          const failure = JSON.parse(result.stderr);
+          assert.ok(failure.error.includes(doc.targets[other].archive));
+          assert.equal(failure.previous_install_retained, true);
+          assert.equal(readFileSync(checksums, "utf8"), inconsistent);
+          assert.equal(json(join(installed.destination, releaseManifestPath(host))).version, "90.1.0");
+        }
+      } finally {
+        writeFileSync(checksums, originalSums);
+      }
+      assert.equal(run(installedScript, original, ...applyFlags(preview.archive_sha256)).no_op, true);
       if (sharedConfig) {
         const command = join(dirname(sharedConfig), "commands", skill + ".md");
         const saved = readFileSync(command, "utf8");
@@ -432,7 +482,6 @@ test("packaged release installer supports preview, clean installation and forwar
       blocked(original, ["--dry-run"], /Downgrades/);
       blocked(original, applyFlags(preview.archive_sha256), /Downgrades/);
       blocked(original, [...applyFlags(preview.archive_sha256), "--replace-existing"], /Unsupported argument/);
-      const state = join(dirname(installed.destination), `.${plugin}.release`);
       const notes = join(state, "RELEASE_NOTES.md");
       const parked = join(temporary, `parked-${host}`);
       for (const path of [notes, state, installed.destination]) {
@@ -443,7 +492,6 @@ test("packaged release installer supports preview, clean installation and forwar
         renameSync(parked, path);
       }
       const receipt = join(state, "provenance.json");
-      const checksums = join(state, "SHA256SUMS");
       const before = readFileSync(receipt);
       const sums = readFileSync(checksums, "utf8");
       for (const schema of [1, 2]) {

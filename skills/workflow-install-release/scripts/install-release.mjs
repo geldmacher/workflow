@@ -37,27 +37,35 @@ function assertIdentity(provenance, expectedVersion) {
 
 export function verifyRelease(directory, host, expectedVersion) {
   assertHost(host);
-  const sums = regularFile(join(directory, "SHA256SUMS")).toString("utf8").split(/\r?\n/).filter(Boolean);
+  const sums = new Map();
+  for (const line of regularFile(join(directory, "SHA256SUMS")).toString("utf8").split(/\r?\n/)) {
+    if (!line) continue;
+    const match = /^([0-9a-f]{64})  (.+)$/.exec(line);
+    if (!match || sums.has(match[2])) throw new Error("Invalid or duplicate SHA256SUMS entry");
+    sums.set(match[2], match[1]);
+  }
   const checked = (name) => {
-    const matches = sums.map((line) => line.match(/^([0-9a-f]{64})  (.+)$/)).filter((match) => match?.[2] === name);
-    if (matches.length !== 1) throw new Error(`SHA256SUMS must contain exactly one entry for ${name}`);
     const bytes = regularFile(join(directory, name));
-    if (sha256(bytes) !== matches[0][1]) throw new Error(`SHA-256 mismatch for ${name}`);
+    if (sha256(bytes) !== sums.get(name)) throw new Error(`SHA-256 mismatch for ${name}`);
     return bytes;
   };
   const provenance = JSON.parse(checked("provenance.json").toString("utf8"));
   validateProvenance(provenance);
   assertIdentity(provenance, expectedVersion);
-  const names = provenance.published_assets.filter((name) => name !== "SHA256SUMS");
-  if (sums.length !== names.length || !names.every((name) => sums.some((line) => /^[0-9a-f]{64}  /.test(line) && line.slice(66) === name))) {
+  if (sums.size !== provenance.published_assets.length - 1) {
     throw new Error("SHA256SUMS inventory differs from the release");
+  }
+  // The checksum file covers all hosts even when only one archive was downloaded.
+  for (const target of Object.values(provenance.targets)) {
+    if (sums.get(target.archive) !== target.archive_sha256) {
+      throw new Error(`SHA256SUMS differs from provenance for ${target.archive}`);
+    }
   }
   if (sha256(checked("RELEASE_NOTES.md")) !== provenance.release_notes_sha256) {
     throw new Error("RELEASE_NOTES.md differs from provenance");
   }
-  const archive = assetName(host, provenance.version);
+  const archive = provenance.targets[host].archive;
   const zip = checked(archive);
-  if (sha256(zip) !== provenance.targets[host].archive_sha256) throw new Error("Archive differs from provenance");
   const entries = verifyArchive(zip, provenance, host);
   return { provenance, archive, entries, directory, host };
 }
