@@ -323,9 +323,8 @@ function readOpenCodeConfigFiles(paths) {
   for (const path of [paths.opencodeConfig, paths.opencodeConfigComments]) {
     if (lstatExists(path) && lstatSync(path).isSymbolicLink()) throw new Error(`OpenCode config escaped through a symlink: ${path}`);
   }
-  const jsonPresent = lstatExists(paths.opencodeConfig);
-  const original = jsonPresent ? readFileSync(paths.opencodeConfig) : null;
-  const json = original === null ? null : JSON.parse(original.toString("utf8"));
+  const original = readSharedFile(paths.home, paths.opencodeConfig);
+  const json = original.bytes === null ? null : JSON.parse(original.bytes.toString("utf8"));
   let jsonc = null;
   if (lstatExists(paths.opencodeConfigComments)) {
     const errors = [];
@@ -487,8 +486,7 @@ function atomicWrite(path, bytes, { simulateFailure, mode } = {}) {
   if (writeError) throw writeError;
 }
 
-function changeOpenCodeFile(applied, home, path, bytes, next, simulateFailure) {
-  const mode = bytes === null ? null : lstatSync(path).mode & 0o777;
+function changeOpenCodeFile(applied, home, path, { bytes, mode }, next, simulateFailure) {
   const original = { path, existed: bytes !== null, bytes, mode };
   assertUnchanged(home, path, original);
   const nextMode = next === null ? null : mode ?? 0o600;
@@ -567,10 +565,10 @@ function planOpenCodeRemoval(paths, home, plugin, commandNames) {
   const commands = [];
   for (const name of commandNames) {
     const destination = join(paths.opencodeCommands, name);
-    const { bytes } = readSharedFile(home, destination);
-    if (bytes === null) continue;
+    const current = readSharedFile(home, destination);
+    if (current.bytes === null) continue;
     const installed = readSharedFile(home, join(paths.opencode, "commands", name));
-    if (installed.bytes?.equals(bytes)) commands.push({ name, destination, bytes });
+    if (installed.bytes?.equals(current.bytes)) commands.push({ name, destination, current });
   }
   return { skillsPath, removed, nextBytes, original, commands, jsoncRegistered: openCodeSkillRegistered(jsonc, skillsPath, home), configChange: nextBytes !== null };
 }
@@ -785,13 +783,15 @@ export function deployPreparedTargets({
     }
     if (simulateFailure === "after-marketplace") throw new Error("simulated failure after Marketplace update");
     if (opencodePlan?.config.change) {
-      changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, opencodePlan.config.originalBytes, opencodePlan.config.bytes, simulateFailure);
+      const { originalBytes, bytes, mode } = opencodePlan.config;
+      changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, { bytes: originalBytes, mode }, bytes, simulateFailure);
     }
     if (simulateFailure === "after-opencode-config") throw new Error("simulated failure after OpenCode config update");
     if (selectedHosts.includes("opencode")) {
       mkdirSync(paths.opencodeCommands, { recursive: true });
       for (const file of opencodePlan.commands.files.filter((item) => item.change)) {
-        changeOpenCodeFile(applied, paths.home, file.destination, file.currentBytes, file.nextBytes, simulateFailure);
+        const current = { bytes: file.currentBytes, mode: file.mode };
+        changeOpenCodeFile(applied, paths.home, file.destination, current, file.nextBytes, simulateFailure);
       }
     }
     if (simulateFailure === "after-opencode-commands") throw new Error("simulated failure after OpenCode command update");
@@ -959,7 +959,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
   let packageRemovalStarted = false;
   try {
     if (plan.configChange) changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, plan.original, plan.nextBytes);
-    for (const file of plan.commands) changeOpenCodeFile(applied, paths.home, file.destination, file.bytes, null);
+    for (const file of plan.commands) changeOpenCodeFile(applied, paths.home, file.destination, file.current, null);
     if (owned.present) {
       packageRemovalStarted = true;
       rmSync(paths.opencode, { recursive: true, force: true });

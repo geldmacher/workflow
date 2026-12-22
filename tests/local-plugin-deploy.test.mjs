@@ -78,6 +78,30 @@ function fixture() {
   return { root, repository, home, marketplace };
 }
 
+test("OpenCode preserves a retiring command if its permissions change after preview", { skip: process.platform === "win32" }, (t) => {
+  const item = fixture();
+  t.after(() => rmSync(item.root, { recursive: true, force: true }));
+  const options = { ...metadata(item.repository), home: item.home, env: {} };
+  const source = join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "optional.md");
+  const shared = join(deploymentPaths(item.home, plugin).opencodeCommands, "optional.md");
+  writeFileSync(source, "original");
+  deployPreparedTargets({ ...options, hosts: ["opencode"] });
+  chmodSync(shared, 0o640);
+  rmSync(source);
+  assert.throws(() => deployPreparedTargets({
+    ...options,
+    hosts: ["codex", "opencode"],
+    codexStateReader() {
+      // The OpenCode plan has already captured the previous permissions.
+      chmodSync(shared, 0o600);
+      return { current: true };
+    },
+    codexInstaller: () => ({ current: true }),
+  }), /changed concurrently/);
+  assert.equal(readFileSync(shared, "utf8"), "original");
+  assert.equal(lstatSync(shared).mode & 0o777, 0o600);
+});
+
 test("OpenCode retires unchanged commands, preserves edits and allows later name reuse", (t) => {
   const item = fixture();
   t.after(() => rmSync(item.root, { recursive: true, force: true }));
