@@ -15,7 +15,11 @@ export const manifestPaths = { cursor: ".cursor-plugin/plugin.json", codex: ".co
 export function openCodeCommand(name, description) {
   return `---\ndescription: ${JSON.stringify(description)}\n---\n\nLoad the \`${name}\` skill and apply it to the current request.\n\n$ARGUMENTS\n`;
 }
-const packageDocs = ["docs/auto-work.md", "docs/project-improvement.md", "docs/behavior-validation.md", "docs/installation.md", "docs/manual-workflow.md", "docs/release-checklist.md"];
+const packageDocs = ["docs/installation.md"];
+const excludedDocs = ["auto-work.md", "project-improvement.md", "behavior-validation.md", "manual-workflow.md", "release-checklist.md"];
+const repositoryDocsBase = "https://github.com/geldmacher/workflow/blob/main/docs";
+const excludedDocPattern = new RegExp(`(\\]\\()(?:\\.\\/)?(${excludedDocs.map((name) => name.replaceAll(".", "\\.")).join("|")})((?:#[^)\\s]*)?(?:\\s+["'][^"']*["'])?\\))`, "g");
+const hostsWithLogo = new Set(["cursor", "codex"]);
 function inside(base, path) {
   const item = relative(base, path);
   return item === "" || (item !== ".." && !item.startsWith(`..${sep}`));
@@ -87,8 +91,9 @@ export function packageEntries(root, host) {
     } else if (include(absolute)) entries.push({ source: absolute, target, kind });
   };
   add(relative(root, sourceManifest(root, host)), manifestPaths[host]);
-  for (const name of ["assets/logo.svg", "references", ...packageDocs, "LICENSE", "THIRD_PARTY_NOTICES.md"]) add(name);
-  add(host === "cursor" ? "README.md" : `targets/${host}/README.md`, "README.md", "readme");
+  if (hostsWithLogo.has(host)) add("assets/logo.svg");
+  for (const name of ["references", "LICENSE", "THIRD_PARTY_NOTICES.md"]) add(name);
+  for (const name of packageDocs) add(name, name, "doc");
   for (const name of hostSkills(host)) {
     add(`skills/${name}/SKILL.md`, `skills/${name}/SKILL.md`, "skill");
     if (name === "install-release") add(`skills/${name}/scripts`);
@@ -109,7 +114,7 @@ function prepareHost(root, host) {
     if (stat.isSymbolicLink()) throw new Error(`target source may not be a symlink: ${relative(root, entry.source)}`);
     if (!stat.isFile()) throw new Error(`target source must be a regular file: ${relative(root, entry.source)}`);
     let content = readFileSync(entry.source, entry.kind === "copy" ? null : "utf8");
-    if (entry.kind === "readme") content = content.replaceAll("../../docs/", "docs/").replaceAll("../../skills/", "skills/");
+    if (entry.kind === "doc") content = content.replace(excludedDocPattern, `$1${repositoryDocsBase}/$2$3`);
     if (entry.kind === "skill") {
       const instruction = hostInstruction(host, entry.target.split(sep)[1]);
       if (entry.target === join("skills", "install-release", "SKILL.md") && (host === "cursor" || host === "opencode")) {
