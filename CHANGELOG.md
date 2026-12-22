@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 8.2.4
+
+- Ship smaller plugin packages by omitting non-runtime documentation, README files, and unreferenced logos. Runtime skills, references, commands, legal notices, and the packaged installation guide stay in place; links in that guide to the omitted human guides now open the matching files on GitHub.
+- Record in contributor guidance that package contents are decided by following links from what the host loads, not only by searching for direct mentions.
+
 ## 8.2.3
 
 - Update the evaluation playbook to check the exact material sent to a judge for clues to candidate identity, preserve technical details during anonymization, and distinguish candidates' own checks from later independent tests.
