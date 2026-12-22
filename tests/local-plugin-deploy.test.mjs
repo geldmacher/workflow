@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
@@ -773,6 +775,50 @@ test("OpenCode deploy merges a shared config under an isolated XDG_CONFIG_HOME a
   } finally {
     rmSync(item.root, { recursive: true, force: true });
   }
+});
+
+test("local deploy preserves concurrent OpenCode edits during recovery and still restores other commands", (t) => {
+  const item = fixture();
+  t.after(() => rmSync(item.root, { recursive: true, force: true }));
+  const paths = deploymentPaths(item.home, plugin);
+  const target = join(paths.opencodeCommands, "extra.md");
+  const other = join(paths.opencodeCommands, "plan-work.md");
+  const original = "Load the `plan-work` skill and apply it to the current request.\nprevious\n";
+  const config = '{"theme":"concurrent"}\n';
+  mkdirSync(paths.opencodeCommands, { recursive: true });
+  writeFileSync(paths.opencodeConfig, '{"theme":"prior"}\n');
+  writeFileSync(other, original);
+  chmodSync(other, 0o640);
+  writeFileSync(join(item.repository, ".build", "plugins", "opencode", plugin, "commands", "extra.md"), "new\n");
+  const rename = fs.renameSync;
+  // Simulate another writer immediately after the command reaches its final path.
+  const intercepted = t.mock.method(fs, "renameSync", (from, to) => {
+    rename(from, to);
+    if (to === target) {
+      writeFileSync(paths.opencodeConfig, config);
+      writeFileSync(target, "user edit\n");
+    }
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => deployPreparedTargets({
+      ...metadata(item.repository), home: item.home, hosts: ["opencode"], env: {},
+      deployedAt: "2026-08-10T12:00:00.000Z", simulateFailure: "after-opencode-commands",
+    }), (error) => {
+      assert.match(error.message, /simulated failure after OpenCode command update/);
+      assert.ok(error.message.includes(paths.opencodeConfig));
+      assert.ok(error.message.includes(target));
+      return true;
+    });
+  } finally {
+    intercepted.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readFileSync(paths.opencodeConfig, "utf8"), config);
+  assert.equal(readFileSync(target, "utf8"), "user edit\n");
+  assert.equal(readFileSync(other, "utf8"), original);
+  if (process.platform !== "win32") assert.equal(fs.statSync(other).mode & 0o777, 0o640);
+  assertNoBackupPaths(item.home);
 });
 
 test("failed OpenCode deploy rewrites the shared config from memory and creates no backup", () => {

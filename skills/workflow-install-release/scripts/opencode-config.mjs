@@ -326,19 +326,28 @@ export function rollbackOpenCodeChanges(applied, { home, plugin }) {
   if (!writes.length) return;
   const originals = new Map((applied.originals ?? []).map((file) => [file.path, file]));
   const paths = openCodePaths(home, plugin);
+  const failures = [];
   for (const written of writes) {
-    const original = originals.get(written.path);
-    if (!original) throw new Error(`OpenCode in-memory restore is missing original bytes: ${written.path}`);
-    const target = resolve(written.path);
-    if (target !== paths.config && !isInside(paths.commands, target)) {
-      throw new Error(`OpenCode restore target is outside the shared config: ${written.path}`);
+    try {
+      const original = originals.get(written.path);
+      if (!original) throw new Error(`OpenCode in-memory restore is missing original bytes: ${written.path}`);
+      const target = resolve(written.path);
+      if (target !== paths.config && !isInside(paths.commands, target)) {
+        throw new Error(`OpenCode restore target is outside the shared config: ${written.path}`);
+      }
+      if (!isInside(home, target)) throw new Error(`OpenCode restore target is outside the selected home: ${target}`);
+      assertUnchanged(home, target, written);
+      if (original.existed) {
+        if (original.bytes === null || original.bytes === undefined) throw new Error(`OpenCode in-memory restore is missing original bytes: ${target}`);
+        atomicWrite(home, target, original.bytes, written, original.mode ?? 0o600);
+      } else if (lstatExists(target)) rmSync(target, { force: true });
+    } catch (error) {
+      // A conflict belongs to this file only. Finish the other restores before reporting it.
+      failures.push(error);
     }
-    if (!isInside(home, target)) throw new Error(`OpenCode restore target is outside the selected home: ${target}`);
-    assertUnchanged(home, target, written);
-    if (original.existed) {
-      if (original.bytes === null || original.bytes === undefined) throw new Error(`OpenCode in-memory restore is missing original bytes: ${target}`);
-      atomicWrite(home, target, original.bytes, written, original.mode ?? 0o600);
-    } else if (lstatExists(target)) rmSync(target, { force: true });
+  }
+  if (failures.length) {
+    throw new AggregateError(failures, failures.map((error) => error.message).join("\n"));
   }
 }
 

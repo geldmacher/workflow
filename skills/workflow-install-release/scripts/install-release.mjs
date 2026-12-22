@@ -285,7 +285,14 @@ export function installRelease(release, {
   } catch (error) {
     nativeAttempted ||= error.nativeAttempted === true;
     const recovery = [];
-    const attempt = (label, fn) => { try { fn(); } catch (failure) { recovery.push(`${label}: ${failure.message}`); } };
+    const attempt = (label, action) => {
+      try {
+        action();
+      } catch (failure) {
+        const errors = failure instanceof AggregateError ? failure.errors : [failure];
+        for (const error of errors) recovery.push(`${label}: ${error.message}`);
+      }
+    };
     if (marketplaceWritten) attempt("restore marketplace from memory", () => {
       if (original.bytes !== null) atomicWrite(home, marketplacePath, original.bytes, marketplace);
       else {

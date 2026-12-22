@@ -23,6 +23,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseJsonc } from "jsonc-parser";
+import { assertUnchanged, rollbackOpenCodeChanges } from "../skills/workflow-install-release/scripts/opencode-config.mjs";
 
 export const RECEIPT_NAME = ".local-deploy.json";
 export const HOSTS = ["cursor", "codex", "opencode"];
@@ -535,22 +536,15 @@ function atomicWrite(path, bytes, { simulateFailure, mode } = {}) {
   if (writeError) throw writeError;
 }
 
-function sharedFileRecord(path, bytes) {
-  return {
-    path,
-    bytes,
-    mode: bytes === null ? null : lstatSync(path).mode & 0o777,
-    written: false,
-  };
-}
-
-function rewriteSharedFile(record) {
-  if (!record?.written) return;
-  if (record.bytes === null) {
-    if (lstatExists(record.path)) rmSync(record.path, { force: true });
-    return;
-  }
-  atomicWrite(record.path, record.bytes, { mode: record.mode ?? undefined });
+function changeOpenCodeFile(applied, home, path, bytes, next, simulateFailure) {
+  const mode = bytes === null ? null : lstatSync(path).mode & 0o777;
+  const original = { path, existed: bytes !== null, bytes, mode };
+  assertUnchanged(home, path, original);
+  const nextMode = next === null ? null : mode ?? 0o600;
+  if (next === null) rmSync(path, { force: true });
+  else atomicWrite(path, next, { simulateFailure, mode: nextMode });
+  applied.originals.push(original);
+  applied.writes.push({ path, bytes: next, mode: nextMode });
 }
 
 function deploymentStopped(error, { replaced, marketplacePath, marketplaceWritten, opencodeRewritten, rewriteErrors }) {
@@ -825,7 +819,7 @@ export function deployPreparedTargets({
   const staged = {};
   const replaced = [];
   let marketplaceWritten = false;
-  const opencodeRecords = [];
+  const applied = { originals: [], writes: [] };
   try {
     for (const host of changedHosts) staged[host] = stageTarget(metadata[host].path, paths[host], metadata[host]);
     if (simulateFailure === "after-stage") throw new Error("simulated failure after stage");
@@ -848,19 +842,14 @@ export function deployPreparedTargets({
     }
     if (simulateFailure === "after-marketplace") throw new Error("simulated failure after Marketplace update");
     if (selectedHosts.includes("opencode") && !opencodeConfig.registered) {
-      const record = sharedFileRecord(paths.opencodeConfig, opencodeConfig.original);
-      opencodeRecords.push(record);
-      atomicWrite(paths.opencodeConfig, opencodeConfig.bytes, { simulateFailure, mode: record.mode ?? undefined });
-      record.written = true;
+      changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, opencodeConfig.original, opencodeConfig.bytes, simulateFailure);
     }
     if (simulateFailure === "after-opencode-config") throw new Error("simulated failure after OpenCode config update");
     if (selectedHosts.includes("opencode")) {
       mkdirSync(paths.opencodeCommands, { recursive: true });
       for (const file of opencodeCommands.files.filter((item) => item.change)) {
-        const record = sharedFileRecord(file.destination, file.current === null ? null : readFileSync(file.destination));
-        opencodeRecords.push(record);
-        atomicWrite(file.destination, file.source, { simulateFailure, mode: record.mode ?? undefined });
-        record.written = true;
+        const original = file.current === null ? null : Buffer.from(file.current);
+        changeOpenCodeFile(applied, paths.home, file.destination, original, Buffer.from(file.source), simulateFailure);
       }
     }
     if (simulateFailure === "after-opencode-commands") throw new Error("simulated failure after OpenCode command update");
@@ -891,11 +880,10 @@ export function deployPreparedTargets({
     const forced = new Set(simulateRollbackFailures);
     const rewriteErrors = [];
     let opencodeRewritten = false;
-    const pending = opencodeRecords.filter((record) => record.written);
-    if (pending.length > 0) {
+    if (applied.writes.length) {
       try {
         if (forced.has("opencode")) throw new Error("simulated opencode rewrite failure");
-        for (const record of pending) rewriteSharedFile(record);
+        rollbackOpenCodeChanges(applied, { home: paths.home, plugin });
         opencodeRewritten = true;
       } catch (rewriteError) {
         rewriteErrors.push(new Error(`opencode rewrite failed: ${rewriteError.message}`, { cause: rewriteError }));
@@ -1026,18 +1014,11 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
     },
   };
   if (!plan.configChange && plan.commands.length === 0 && !owned.present) return { ...result, no_op: true };
-  const configRecord = plan.configChange ? sharedFileRecord(paths.opencodeConfig, plan.original) : null;
-  const commandRecords = plan.commands.map((file) => sharedFileRecord(file.destination, file.bytes));
+  const applied = { originals: [], writes: [] };
   let packageRemovalStarted = false;
   try {
-    if (configRecord) {
-      atomicWrite(paths.opencodeConfig, plan.nextBytes, { mode: configRecord.mode ?? undefined });
-      configRecord.written = true;
-    }
-    for (const record of commandRecords) {
-      rmSync(record.path, { force: true });
-      record.written = true;
-    }
+    if (plan.configChange) changeOpenCodeFile(applied, paths.home, paths.opencodeConfig, plan.original, plan.nextBytes);
+    for (const file of plan.commands) changeOpenCodeFile(applied, paths.home, file.destination, file.bytes, null);
     if (owned.present) {
       packageRemovalStarted = true;
       rmSync(paths.opencode, { recursive: true, force: true });
@@ -1046,8 +1027,7 @@ export function uninstallOpenCodeDeployment({ plugin, home, env = process.env } 
   } catch (error) {
     const rewriteErrors = [];
     try {
-      if (configRecord?.written) rewriteSharedFile(configRecord);
-      for (const record of commandRecords) if (record.written) rewriteSharedFile(record);
+      rollbackOpenCodeChanges(applied, { home: paths.home, plugin });
     } catch (rewriteError) {
       rewriteErrors.push(rewriteError);
     }

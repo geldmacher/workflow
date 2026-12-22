@@ -505,3 +505,62 @@ test("a failed OpenCode command write restores prior shared configuration from m
   assert.equal(readFileSync(config, "utf8"), unrelated);
   assert.equal(readFileSync(concurrentFile, "utf8"), "Independent concurrent edit");
 });
+
+test("OpenCode restores every uncontested file after a late registration failure", async (t) => {
+  const { applyOpenCodeChanges, openCodePaths, planOpenCodeChanges, rollbackOpenCodeChanges } =
+    await import(modulePath("opencode-config"));
+  const scenarios = [
+    ["first command", ["a.md"]],
+    ["middle command", ["b.md"]],
+    ["last command", ["d.md"]],
+    ["config and multiple commands", ["opencode.json", "a.md", "c.md"]],
+  ];
+  for (const [label, conflicts] of scenarios) await t.test(label, (t) => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "opencode-recovery-")));
+    t.after(() => rmSync(home, { force: true, recursive: true }));
+    const paths = openCodePaths(home, plugin);
+    mkdirSync(paths.commands, { recursive: true });
+    mkdirSync(join(paths.packageDir, "commands"), { recursive: true });
+    mkdirSync(join(paths.packageDir, ".opencode-plugin"));
+    writeFileSync(join(paths.packageDir, ".opencode-plugin", "plugin.json"), JSON.stringify({ name: plugin }));
+    const config = '{"skills":["/external/skills"],"theme":"original"}\n';
+    writeFileSync(paths.config, config);
+    const previous = new Map([[paths.config, config]]);
+    const commands = ["a.md", "b.md", "c.md", "d.md"];
+    for (const name of ["b.md", "c.md"]) {
+      const bytes = `Previous ${name}\n`;
+      const path = join(paths.commands, name);
+      writeFileSync(join(paths.packageDir, "commands", name), bytes);
+      writeFileSync(path, bytes);
+      previous.set(path, bytes);
+    }
+    for (const path of previous.keys()) chmodSync(path, 0o640);
+    const plan = planOpenCodeChanges({
+      home, plugin, env: {}, commandSources: commands.map((name) => ({ name, text: `Updated ${name}\n` })),
+    });
+    const applied = {};
+    const edited = conflicts.map((name) => name === "opencode.json" ? paths.config : join(paths.commands, name));
+    assert.throws(() => applyOpenCodeChanges(plan, applied, {
+      afterCommands() {
+        for (const path of edited) writeFileSync(path, path === paths.config ? '{"theme":"user"}' : "User edit");
+        throw new Error("late registration failure");
+      },
+    }), /late registration failure/);
+    assert.equal(applied.writes.length, commands.length + 1);
+    let failure;
+    try { rollbackOpenCodeChanges(applied, { home, plugin }); } catch (error) { failure = error; }
+    for (const { path } of applied.writes) {
+      if (edited.includes(path)) {
+        assert.equal(readFileSync(path, "utf8"), path === paths.config ? '{"theme":"user"}' : "User edit");
+      } else if (previous.has(path)) {
+        assert.equal(readFileSync(path, "utf8"), previous.get(path));
+        if (process.platform !== "win32") assert.equal(statSync(path).mode & 0o777, 0o640);
+      } else {
+        assert.equal(existsSync(path), false, path);
+      }
+    }
+    assert.ok(failure instanceof AggregateError);
+    assert.equal(failure.errors.length, edited.length);
+    for (const path of edited) assert.ok(failure.errors.some((error) => error.message.includes(path)));
+  });
+});
