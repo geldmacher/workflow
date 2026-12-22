@@ -17,7 +17,6 @@ export function openCodeCommand(name, description) {
 }
 const packageDocs = ["docs/installation.md"];
 const excludedDocs = ["auto-work.md", "project-improvement.md", "behavior-validation.md", "manual-workflow.md", "release-checklist.md"];
-const repositoryDocsBase = "https://github.com/geldmacher/workflow/blob/main/docs";
 const excludedDocPattern = new RegExp(`(\\]\\()(?:\\.\\/)?(${excludedDocs.map((name) => name.replaceAll(".", "\\.")).join("|")})((?:#[^)\\s]*)?(?:\\s+["'][^"']*["'])?\\))`, "g");
 const hostsWithLogo = new Set(["cursor", "codex"]);
 function inside(base, path) {
@@ -98,7 +97,10 @@ export function packageEntries(root, host) {
     add(`skills/${name}/SKILL.md`, `skills/${name}/SKILL.md`, "skill");
     if (name === "install-release") add(`skills/${name}/scripts`);
     const references = `skills/${name}/references`;
-    if (existsSync(join(root, references))) add(references, references, "copy", (path) => host === "opencode" || relative(join(root, references), path) !== "opencode.md");
+    if (existsSync(join(root, references))) {
+      add(references, references, "copy", (path) =>
+        host === "opencode" || path !== join(root, "skills/auto-work/references/opencode.md"));
+    }
     if (host === "codex") {
       const metadata = `skills/${name}/agents/openai.yaml`;
       add(`targets/codex/${metadata}`, metadata);
@@ -108,7 +110,8 @@ export function packageEntries(root, host) {
   return entries.sort((a, b) => a.target.localeCompare(b.target));
 }
 
-function prepareHost(root, host) {
+function prepareHost(root, host, version) {
+  const repositoryDocsBase = `https://github.com/geldmacher/workflow/blob/v${version}/docs`;
   return packageEntries(root, host).map(entry => {
     const stat = lstatSync(entry.source);
     if (stat.isSymbolicLink()) throw new Error(`target source may not be a symlink: ${relative(root, entry.source)}`);
@@ -153,7 +156,7 @@ export function buildPluginTargets(outputRoot = join(defaultRoot, ".build", "plu
     if (manifest.name !== "geldmacher-workflow" || manifest.version !== version || manifest.hooks || manifest.mcpServers) throw new Error(`${host} source manifest identity/version or registration mismatch`);
   }
   // Finish source reads and transformations for every host before replacing prior output.
-  const prepared = Object.fromEntries(Object.keys(manifestPaths).map(host => [host, prepareHost(projectRoot, host)]));
+  const prepared = Object.fromEntries(Object.keys(manifestPaths).map(host => [host, prepareHost(projectRoot, host, version)]));
   if (existsSync(destination)) rmSync(destination, { recursive: true });
   const result = { version };
   for (const host of Object.keys(manifestPaths)) {
